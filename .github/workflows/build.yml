@@ -1,0 +1,43 @@
+name: Build Bubu
+
+# Chạy tay: tab Actions > Build Bubu > Run workflow. Không tự chạy khi push.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: build:win
+            artifact: bubu-windows
+            path: app-desktop/src-tauri/target/release/bundle/nsis/*.exe
+          - os: macos-latest
+            script: build:mac
+            artifact: bubu-macos
+            path: app-desktop/src-tauri/target/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app-desktop/src-tauri
+      - name: Cài thư viện
+        working-directory: app-desktop
+        run: npm ci
+      - name: Build
+        working-directory: app-desktop
+        run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error

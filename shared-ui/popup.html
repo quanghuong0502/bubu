@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Bubu</title>
+<meta name="color-scheme" content="light dark">
+<script>document.documentElement.dataset.os = /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : "other";</script>
+<link rel="stylesheet" href="popup.css"></head>
+<body>
+<div class="window">
+
+<aside class="sidebar">
+  <div class="titlebar drag"></div>
+  <div class="brand">
+    <img id="mascot" alt="" draggable="false">
+    <div class="brand-text"><strong>Bubu</strong><span id="sub">—</span></div>
+  </div>
+  <nav class="nav" role="tablist" aria-label="Mục">
+    <button role="tab" data-tab="remind" aria-selected="true" title="Nhắc nhở (⌘/Ctrl+1)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5a5 5 0 0 0-5 5v3l-1.5 2.5h13L15 10.5v-3a5 5 0 0 0-5-5Zm-2 13a2 2 0 0 0 4 0"/></svg>
+      <span>Nhắc nhở</span></button>
+    <button role="tab" data-tab="sched" aria-selected="false" title="Lịch nhắc (⌘/Ctrl+2)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2"/></svg>
+      <span>Lịch nhắc</span></button>
+    <button role="tab" data-tab="lib" aria-selected="false" title="Thư viện (⌘/Ctrl+3)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.5" cy="8.5" r="1.5"/><path d="m3.5 14 4-4 3 3 2-2 4 4"/></svg>
+      <span>Thư viện</span></button>
+    <button role="tab" data-tab="friend" aria-selected="false" title="Nhắn tin (⌘/Ctrl+4)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v9h-7l-3.5 3v-3H3.5z"/></svg>
+      <span>Nhắn tin</span><span class="badge" id="navBadge" hidden></span></button>
+    <button role="tab" data-tab="conn" aria-selected="false" title="Kết nối (⌘/Ctrl+5)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l1-1"/></svg>
+      <span>Kết nối</span></button>
+  </nav>
+</aside>
+
+<main class="content">
+  <div class="titlebar drag"></div>
+
+  <!-- ===== Nhắc nhở ===== -->
+  <section id="tab-remind" class="page" role="tabpanel">
+    <h1 class="page-title">Nhắc nhở</h1>
+
+    <div class="card status" id="statusCard">
+      <div class="status-text">
+        <span class="status-label" id="statusLabel">—</span>
+        <strong class="status-value" id="statusValue">--:--</strong>
+      </div>
+      <button id="now" class="btn accent" title="Nhân vật chỉ hiện trên trang web, không hiện trong tab cài đặt này">Hiện ngay</button>
+      <div class="bar"><div id="bar"></div></div>
+    </div>
+
+    <h2 class="group-title">Chu kỳ</h2>
+    <div class="group">
+      <div class="row"><div class="label">Nhắc định kỳ<small>Hiện nhân vật sau mỗi khoảng thời gian bên dưới</small></div>
+        <label class="switch"><input type="checkbox" id="run" aria-label="Bật nhắc định kỳ"><span class="track"></span></label></div>
+      <div class="row"><div class="label">Nhắc mỗi</div>
+        <div class="ctl"><div class="stepper"><button type="button" data-step="-5" data-for="interval" aria-label="Giảm">−</button><input type="number" id="interval" min="1" max="240" aria-label="Số phút"><button type="button" data-step="5" data-for="interval" aria-label="Tăng">+</button></div><span class="unit">phút</span></div></div>
+      <div class="row"><div class="label">Ngẫu nhiên<small id="randHint">Bất ngờ</small></div>
+        <label class="switch"><input type="checkbox" id="random" aria-label="Nhắc ngẫu nhiên"><span class="track"></span></label></div>
+      <div class="row" id="rangeField" hidden><div class="label">Tối đa</div>
+        <div class="ctl"><div class="stepper"><button type="button" data-step="-5" data-for="intervalMax" aria-label="Giảm">−</button><input type="number" id="intervalMax" min="1" max="480" aria-label="Số phút tối đa"><button type="button" data-step="5" data-for="intervalMax" aria-label="Tăng">+</button></div><span class="unit">phút</span></div></div>
+    </div>
+
+    <h2 class="group-title">Hiển thị</h2>
+    <div class="group">
+      <div class="row"><div class="label">Hiện trong</div>
+        <div class="ctl"><div class="stepper"><button type="button" data-step="-1" data-for="show" aria-label="Giảm">−</button><input type="number" id="show" min="3" max="60" aria-label="Số giây"><button type="button" data-step="1" data-for="show" aria-label="Tăng">+</button></div><span class="unit">giây</span></div></div>
+      <div class="row"><div class="label">Vị trí<small>Nơi nhân vật hiện lên</small></div>
+        <div class="screen" id="posPick" role="group" aria-label="Vị trí">
+          <button type="button" data-pos="tl" title="Góc trái-trên"></button><button type="button" data-pos="tr" title="Góc phải-trên"></button>
+          <button type="button" data-pos="c" title="Giữa màn hình"></button>
+          <button type="button" data-pos="bl" title="Góc trái-dưới"></button><button type="button" data-pos="br" title="Góc phải-dưới"></button>
+        </div></div>
+      <div class="row"><div class="label">Kích cỡ</div>
+        <div class="seg" id="sizePick" role="group" aria-label="Kích cỡ">
+          <button type="button" data-size="s">Nhỏ</button><button type="button" data-size="m">Vừa</button><button type="button" data-size="l">Lớn</button>
+        </div></div>
+      <div class="row"><div class="label">Âm thanh</div>
+        <label class="switch"><input type="checkbox" id="sound" aria-label="Âm thanh"><span class="track"></span></label></div>
+      <div class="row desktop-only" id="rowAuto" hidden><div class="label">Mở cùng máy<small>Tự chạy nền khi đăng nhập, không hiện cửa sổ</small></div>
+        <label class="switch"><input type="checkbox" id="autoStart" aria-label="Mở cùng máy"><span class="track"></span></label></div>
+    </div>
+
+    <h2 class="group-title">Xưng hô</h2>
+    <div class="group">
+      <div class="row"><div class="label">Bubu xưng là<small>Cách nhân vật tự gọi mình trong lời nhắn</small></div>
+        <span class="select"><select id="pSelf" aria-label="Bubu xưng là"></select></span></div>
+      <div class="row"><div class="label">Bubu gọi bạn là<small>Cách nhân vật gọi bạn</small></div>
+        <span class="select"><select id="pCall" aria-label="Bubu gọi bạn là"></select></span></div>
+      <div class="row"><div class="label">Xem thử<small>Lời nhắn sẽ như thế này</small></div>
+        <span class="selectable" id="pPrev" aria-live="polite"></span></div>
+    </div>
+  </section>
+
+  <!-- ===== Lịch nhắc ===== -->
+  <section id="tab-sched" class="page" role="tabpanel" hidden>
+    <div class="page-head">
+      <h1 class="page-title">Lịch nhắc</h1>
+      <button class="btn" id="schedReset" type="button" hidden>Khôi phục mặc định</button>
+    </div>
+    <p class="page-desc">Nhân vật hiện lên đúng giờ đã đặt. Mở máy trễ quá 20 phút thì bỏ qua mốc đó.</p>
+
+    <div class="group">
+      <div class="row"><div class="label">Nhắc theo lịch<small>Bật để nhân vật hiện đúng giờ ở các mốc bên dưới</small></div>
+        <label class="switch"><input type="checkbox" id="schedOn" aria-label="Bật nhắc theo lịch"><span class="track"></span></label></div>
+    </div>
+
+    <h2 class="group-title">Ngày nhắc</h2>
+    <div class="group">
+      <div class="row"><div class="label">Lặp lại vào</div>
+        <div class="seg multi" id="schedDays" role="group" aria-label="Ngày trong tuần">
+          <button type="button" data-day="1">T2</button><button type="button" data-day="2">T3</button><button type="button" data-day="3">T4</button><button type="button" data-day="4">T5</button><button type="button" data-day="5">T6</button><button type="button" data-day="6">T7</button><button type="button" data-day="0">CN</button>
+        </div></div>
+    </div>
+
+    <div class="group-head"><h2 class="group-title">Các mốc giờ</h2><button class="btn" id="slotAdd" type="button">Thêm mốc</button></div>
+    <div class="group" id="slotList"></div>
+  </section>
+
+  <!-- ===== Thư viện ===== -->
+  <section id="tab-lib" class="page" role="tabpanel" hidden>
+    <h1 class="page-title">Thư viện</h1>
+    <p class="page-desc">Chọn một ảnh để đổi tên, sửa lời nhắn hoặc ẩn khỏi nhắc nhở.</p>
+
+    <h2 class="group-title">Ảnh GIF</h2>
+    <div class="card gifbox" id="gifBox">
+      <div class="gif-grid" id="gifGrid" role="listbox" aria-label="Ảnh GIF"></div>
+    </div>
+
+    <div class="card editor" id="gifEditor" hidden>
+      <div class="editor-preview"><img id="edImg" alt=""></div>
+      <div class="editor-body">
+        <div class="editor-head">
+          <input class="text" id="edName" maxlength="32" aria-label="Tên ảnh">
+          <span class="tag" id="edKind"></span>
+        </div>
+        <div class="row flat"><div class="label">Dùng ảnh này<small>Hiện trong nhắc nhở và dải sticker gửi bạn bè</small></div>
+          <label class="switch"><input type="checkbox" id="edOn" aria-label="Dùng ảnh này"><span class="track"></span></label></div>
+        <label class="field"><span class="label">Lời nhắn<small>Mỗi dòng một câu, Bubu chọn ngẫu nhiên. Bỏ trống thì Bubu dùng các câu nhắc có sẵn.</small></span>
+          <textarea class="text" id="edTexts" rows="4" spellcheck="false"></textarea></label>
+        <div class="editor-actions">
+          <button class="btn" id="edPreview" type="button" title="Hiện thử trên trang web đang mở">Xem thử</button>
+          <span class="spacer"></span>
+          <button class="btn" id="edReset" type="button">Khôi phục mặc định</button>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ===== Bạn bè ===== -->
+  <section id="tab-friend" class="page page-fill" role="tabpanel" hidden>
+    <div class="page-head">
+      <h1 class="page-title">Nhắn tin</h1>
+      <div class="net"><span class="dot"></span>
+        <div><strong>Chưa thiết lập</strong><span>Nhập địa chỉ máy chủ và mã phòng</span></div></div>
+    </div>
+
+    <div class="card chatcard" id="chatCard">
+      <div class="chat" id="chat" aria-live="polite"></div>
+    </div>
+
+    <div class="card composer" id="sendCard">
+      <div class="attach" id="attach" hidden>
+        <img id="attachImg" alt="" draggable="false"><span id="attachName"></span>
+        <button type="button" class="icon-btn" id="attachX" title="Bỏ ảnh đính kèm" aria-label="Bỏ ảnh đính kèm"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <div class="compose-row">
+        <button type="button" class="icon-btn tool" id="gifBtn" title="Chọn ảnh GIF" aria-label="Chọn ảnh GIF" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="6" cy="7" r="1"/><path d="M3 12l3.5-3.5L9 11l2-2 2 2"/></svg></button>
+        <button type="button" class="icon-btn tool" id="optBtn" title="Cách hiện trên máy bạn bè" aria-label="Cách hiện trên máy bạn bè" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6"/><circle cx="10" cy="5" r="1.5"/><circle cx="6" cy="11" r="1.5"/></svg></button>
+        <textarea class="text msgin" id="msgText" rows="1" maxlength="140" placeholder="Nhập tin nhắn…" autocomplete="off" aria-label="Tin nhắn"></textarea>
+        <span class="count" id="msgCount" hidden aria-live="off"></span>
+        <button id="sendBtn" class="icon-btn send" type="button" title="Gửi (Enter)" aria-label="Gửi"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8L14 2l-3.5 12L8 9.2 2 8zM8 9.2L14 2"/></svg></button>
+      </div>
+      <p class="note" id="sendMsg" hidden></p>
+    </div>
+
+    <div class="pop opts-pop" id="optsPop" role="dialog" aria-label="Cách hiện trên máy bạn bè" hidden>
+      <div class="pop-title">Cách hiện trên máy bạn bè</div>
+      <div class="opts-grid">
+          <label>Kiểu<span class="select"><select id="fx">
+            <option value="up">Trượt lên</option><option value="run">Chạy ngang</option>
+            <option value="bounce">Nảy lên</option><option value="wiggle">Lắc lư</option><option value="random">Ngẫu nhiên</option>
+          </select></span></label>
+          <label>Vị trí<span class="select"><select id="sendPos">
+            <option value="">Theo máy họ</option><option value="br">Phải-dưới</option><option value="bl">Trái-dưới</option>
+            <option value="tr">Phải-trên</option><option value="tl">Trái-trên</option><option value="c">Giữa màn hình</option>
+          </select></span></label>
+          <label>Kích cỡ<span class="select"><select id="sendSize">
+            <option value="">Theo máy họ</option><option value="s">Nhỏ</option><option value="m">Vừa</option><option value="l">Lớn</option>
+          </select></span></label>
+        </div>
+    </div>
+  </section>
+
+  <!-- ===== Kết nối ===== -->
+  <section id="tab-conn" class="page" role="tabpanel" hidden>
+    <div class="page-head">
+      <h1 class="page-title">Kết nối</h1>
+      <div class="net"><span class="dot"></span>
+        <div><strong>Chưa thiết lập</strong><span>Nhập địa chỉ máy chủ và mã phòng</span></div>
+        <button class="btn" id="netRetry" type="button" hidden>Thử lại</button></div>
+    </div>
+
+    <h2 class="group-title">Phòng</h2>
+    <div class="group">
+      <div class="row"><div class="label">Mã phòng<small>Hai bạn dùng chung một mã</small></div>
+        <div class="ctl grow"><input class="text selectable" id="room" placeholder="dán mã" autocomplete="off" spellcheck="false" aria-label="Mã phòng">
+          <button class="btn" id="gen" type="button">Tạo mới</button><button class="btn" id="copy" type="button">Sao chép</button></div></div>
+      <div class="row"><div class="label">Tên của bạn<small>Không bắt buộc</small></div>
+        <input class="text" id="nick" maxlength="20" placeholder="Tên hiển thị" autocomplete="off" aria-label="Tên của bạn"></div>
+      <div class="row"><div class="label">Không làm phiền<small>Không hiện tin lên màn hình</small></div>
+        <label class="switch"><input type="checkbox" id="dnd" aria-label="Không làm phiền"><span class="track"></span></label></div>
+    </div>
+
+    <h2 class="group-title">Nâng cao</h2>
+    <div class="group">
+      <div class="row stack"><div class="label">Máy chủ<small>Địa chỉ relay-server</small></div>
+        <input class="text wide" id="server" placeholder="https://bubu-relay.love-bubu.workers.dev" autocomplete="off" spellcheck="false" aria-label="Máy chủ"></div>
+    </div>
+  </section>
+</main>
+
+</div>
+<script src="desktop-shim.js"></script>
+<script src="library.js"></script>
+<script src="popup.js"></script>
+<script src="manage.js"></script>
+</body></html>

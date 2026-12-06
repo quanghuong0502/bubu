@@ -1,0 +1,571 @@
+{
+ "Bubu": {
+  "labels": {
+   "vi": {
+    "1": "Bubu mặc định",
+    "angry": "Giận dỗi",
+    "bonk": "Bonk",
+    "cry": "Khóc",
+    "cute": "Dễ thương",
+    "dance": "Nhảy múa",
+    "duck": "Vịt xung phong",
+    "eat": "Ăn ngon",
+    "happy": "Vui vẻ",
+    "hug": "Ôm chặt",
+    "iloveyou": "Thương bé",
+    "lollipop": "Kẹo mút",
+    "missyou": "Nhớ bé",
+    "phone": "Cất điện thoại",
+    "poke": "Chọc chọc",
+    "shark": "Cá mập",
+    "squish": "Bóp má",
+    "sword": "Vung kiếm",
+    "yawn": "Ngáp",
+    "pray": "Chắp tay",
+    "lazy-beanbag": "Nằm lười",
+    "sly": "Tinh quái",
+    "give-up": "Bỏ cuộc",
+    "confused": "Bối rối",
+    "sob": "Khóc nức nở",
+    "unimpressed": "Chán chường",
+    "boba-chicken": "Trà sữa gà rán",
+    "scroll-phone": "Lướt điện thoại",
+    "pool-cart": "Đi chơi phao",
+    "unicorn-ride": "Cưỡi unicorn",
+    "banana": "Ăn chuối",
+    "count-money": "Đếm tiền",
+    "meh": "Thờ ơ",
+    "teary": "Rưng rưng",
+    "shout": "Hét lên",
+    "pizza": "Ăn pizza",
+    "blush": "Ngại ngùng",
+    "hug-teddy": "Ôm gấu bông",
+    "popcorn": "Ăn bắp rang",
+    "giggle": "Cười khúc khích",
+    "cold-scarf": "Quàng khăn",
+    "thinking": "Đang suy nghĩ",
+    "snack-craving": "Thèm snack",
+    "wake-grumpy": "Dậy cáu kỉnh",
+    "hungry-drool": "Thèm chảy dãi",
+    "tucked-in": "Nằm trong chăn",
+    "excited": "Hào hứng",
+    "piggyback": "Cõng nhau",
+    "piggyback-music": "Cõng vừa hát",
+    "play-on-dudu": "Nằm lên lưng",
+    "struggle": "Đừng cản tớ",
+    "pat-head": "Xoa đầu",
+    "snack-bag": "Túi snack",
+    "naughty-spank": "Phạt nghịch ngợm",
+    "nap-zz": "Ngủ gật",
+    "carry-baby": "Được địu",
+    "call-love": "Gọi điện thương",
+    "sprawl": "Nằm bẹp",
+    "pig-ride": "Cưỡi heo"
+   }
+  },
+  "langs": [
+   "vi"
+  ],
+  "scenes": [
+   {
+    "image": "1.gif",
+    "thumb": "thumbs/1.png",
+    "texts": {},
+    "sound": null
+   },
+   {
+    "image": "angry.gif",
+    "thumb": "thumbs/angry.png",
+    "texts": {
+     "vi": "Hứ! {Gọi} chưa chịu nghỉ ngơi gì hết, dỗi nha 😤"
+    },
+    "sound": null
+   },
+   {
+    "image": "banana.gif",
+    "thumb": "thumbs/banana.png",
+    "texts": {
+     "vi": "Ăn chuối cho có năng lượng nè, {gọi} nhớ ăn uống đầy đủ nha 🍌"
+    },
+    "sound": null
+   },
+   {
+    "image": "blush.gif",
+    "thumb": "thumbs/blush.png",
+    "texts": {
+     "vi": "Ngại quá đi à… {gọi} dễ thương như vậy làm người ta đỏ mặt luôn 😳"
+    },
+    "sound": null
+   },
+   {
+    "image": "boba-chicken.gif",
+    "thumb": "thumbs/boba-chicken.png",
+    "texts": {
+     "vi": "Trà sữa với gà rán là chân ái luôn! {Gọi} thưởng cho {xưng} đi nè 🧋🍗"
+    },
+    "sound": null
+   },
+   {
+    "image": "bonk.gif",
+    "thumb": "thumbs/bonk.png",
+    "texts": {
+     "vi": "Bonk! {Gọi} uống nước liền đi nha, không là giận đó 💦"
+    },
+    "sound": null
+   },
+   {
+    "image": "call-love.gif",
+    "thumb": "thumbs/call-love.png",
+    "texts": {
+     "vi": "A lô, {gọi} ơi! {Xưng} nhớ {gọi} nhiều lắm luôn á 📞"
+    },
+    "sound": null
+   },
+   {
+    "image": "carry-baby.gif",
+    "thumb": "thumbs/carry-baby.png",
+    "texts": {
+     "vi": "{Gọi} mệt thì cứ để {xưng} địu đi nè, nghỉ ngơi xíu nha 🍼"
+    },
+    "sound": null
+   },
+   {
+    "image": "cold-scarf.gif",
+    "thumb": "thumbs/cold-scarf.png",
+    "texts": {
+     "vi": "Trời lạnh rồi, {gọi} nhớ mặc ấm và uống nước ấm nha 🧣"
+    },
+    "sound": null
+   },
+   {
+    "image": "confused.gif",
+    "thumb": "thumbs/confused.png",
+    "texts": {
+     "vi": "Ủa? {Gọi} có đang bị rối không? Từ từ làm từng bước thôi nha ❓"
+    },
+    "sound": null
+   },
+   {
+    "image": "count-money.gif",
+    "thumb": "thumbs/count-money.png",
+    "texts": {
+     "vi": "Đếm hoài không hết luôn! {Gọi} cố gắng nhiều thì tiền về đầy túi nha 💰"
+    },
+    "sound": null
+   },
+   {
+    "image": "cry.gif",
+    "thumb": "thumbs/cry.png",
+    "texts": {
+     "vi": "Huhu {gọi} đừng buồn nha, có {xưng} ở đây ôm {gọi} nè 🥺"
+    },
+    "sound": null
+   },
+   {
+    "image": "cute.gif",
+    "thumb": "thumbs/cute.png",
+    "texts": {
+     "vi": "{Gọi} dễ thương quá điiii! 🥰"
+    },
+    "sound": null
+   },
+   {
+    "image": "dance.gif",
+    "thumb": "thumbs/dance.png",
+    "texts": {
+     "vi": "Nhảy nhảy nhảy! {Gọi} vận động xíu cho khỏe nha 💃"
+    },
+    "sound": null
+   },
+   {
+    "image": "duck.gif",
+    "thumb": "thumbs/duck.png",
+    "texts": {
+     "vi": "Vịt vịt xung phong! {Gọi} làm được mà, cố lên nha 🦆"
+    },
+    "sound": null
+   },
+   {
+    "image": "eat.gif",
+    "thumb": "thumbs/eat.png",
+    "texts": {
+     "vi": "Đến giờ nhâm nhi rồi nè, {gọi} ăn gì ngon ngon đi nha 🍜"
+    },
+    "sound": null
+   },
+   {
+    "image": "excited.gif",
+    "thumb": "thumbs/excited.png",
+    "texts": {
+     "vi": "Yeah yeah! Hôm nay {gọi} làm được nhiều việc lắm luôn, giỏi quá trời 🙌"
+    },
+    "sound": null
+   },
+   {
+    "image": "giggle.gif",
+    "thumb": "thumbs/giggle.png",
+    "texts": {
+     "vi": "Hihi, {gọi} cười lên là vui theo liền à 😆"
+    },
+    "sound": null
+   },
+   {
+    "image": "give-up.gif",
+    "thumb": "thumbs/give-up.png",
+    "texts": {
+     "vi": "Mệt quá thì nghỉ chút đi {gọi}, đừng bỏ cuộc nha, còn có {xưng} ở đây nè 🧄"
+    },
+    "sound": null
+   },
+   {
+    "image": "happy.gif",
+    "thumb": "thumbs/happy.png",
+    "texts": {
+     "vi": "Hello {gọi} iu! Hôm nay của {gọi} vui không nè? 💕"
+    },
+    "sound": null
+   },
+   {
+    "image": "hug-teddy.gif",
+    "thumb": "thumbs/hug-teddy.png",
+    "texts": {
+     "vi": "{Gọi} ôm gấu một cái cho bớt mệt nha, thương thương 🧸"
+    },
+    "sound": null
+   },
+   {
+    "image": "hug.gif",
+    "thumb": "thumbs/hug.png",
+    "texts": {
+     "vi": "{Xưng} ôm {gọi} một cái thật chặt nè, ôm ôm 🤗"
+    },
+    "sound": null
+   },
+   {
+    "image": "hungry-drool.gif",
+    "thumb": "thumbs/hungry-drool.png",
+    "texts": {
+     "vi": "Thèm quá điii! {Gọi} cũng nhớ ăn đúng bữa nha 🤤"
+    },
+    "sound": null
+   },
+   {
+    "image": "iloveyou.gif",
+    "thumb": "thumbs/iloveyou.png",
+    "texts": {
+     "vi": "{Xưng} thương {gọi} nhiều lắm luôn đó! 💖"
+    },
+    "sound": null
+   },
+   {
+    "image": "lazy-beanbag.gif",
+    "thumb": "thumbs/lazy-beanbag.png",
+    "texts": {
+     "vi": "Lười một xíu cũng được, nhưng xíu nữa {xưng} làm tiếp nha {gọi} 😴"
+    },
+    "sound": null
+   },
+   {
+    "image": "lollipop.gif",
+    "thumb": "thumbs/lollipop.png",
+    "texts": {
+     "vi": "Ăn kẹo ngọt cho vui nè, {gọi} xứng đáng lắm đó 🍭"
+    },
+    "sound": null
+   },
+   {
+    "image": "meh.gif",
+    "thumb": "thumbs/meh.png",
+    "texts": {
+     "vi": "Chán ghê… {gọi} uống miếng nước rồi vươn vai cho tỉnh táo nha 😝"
+    },
+    "sound": null
+   },
+   {
+    "image": "missyou.gif",
+    "thumb": "thumbs/missyou.png",
+    "texts": {
+     "vi": "{Xưng} nhớ {gọi} nhiều lắm luôn á… 🥺"
+    },
+    "sound": null
+   },
+   {
+    "image": "nap-zz.gif",
+    "thumb": "thumbs/nap-zz.png",
+    "texts": {
+     "vi": "Zzz… {gọi} ngủ trưa một xíu cho khỏe đi nha 😪"
+    },
+    "sound": null
+   },
+   {
+    "image": "naughty-spank.gif",
+    "thumb": "thumbs/naughty-spank.png",
+    "texts": {
+     "vi": "{Gọi} có lười uống nước không đó? Phạt nha 😾"
+    },
+    "sound": null
+   },
+   {
+    "image": "pat-head.gif",
+    "thumb": "thumbs/pat-head.png",
+    "texts": {
+     "vi": "{Xưng} xoa đầu {gọi} nè, {gọi} giỏi lắm, nghỉ ngơi xíu nha 🫶"
+    },
+    "sound": null
+   },
+   {
+    "image": "phone.gif",
+    "thumb": "thumbs/phone.png",
+    "texts": {
+     "vi": "Cất điện thoại xíu thôi, cho đôi mắt của {gọi} nghỉ ngơi nha 👀"
+    },
+    "sound": null
+   },
+   {
+    "image": "pig-ride.gif",
+    "thumb": "thumbs/pig-ride.png",
+    "texts": {
+     "vi": "Heo con phi nước đại, cố lên {gọi} ơi, sắp tới đích rồi 🐷"
+    },
+    "sound": null
+   },
+   {
+    "image": "piggyback-music.gif",
+    "thumb": "thumbs/piggyback-music.png",
+    "texts": {
+     "vi": "Vừa đi vừa hát nè, vui vẻ lên {gọi} ơi 🎶"
+    },
+    "sound": null
+   },
+   {
+    "image": "piggyback.gif",
+    "thumb": "thumbs/piggyback.png",
+    "texts": {
+     "vi": "Mệt thì cứ dựa vào nhau nha {gọi}, có {xưng} cõng nè 🐻"
+    },
+    "sound": null
+   },
+   {
+    "image": "pizza.gif",
+    "thumb": "thumbs/pizza.png",
+    "texts": {
+     "vi": "Pizza nóng hổi nè! Đến giờ nạp năng lượng rồi {gọi} ơi 🍕"
+    },
+    "sound": null
+   },
+   {
+    "image": "play-on-dudu.gif",
+    "thumb": "thumbs/play-on-dudu.png",
+    "texts": {
+     "vi": "Chơi thôi chơi thôi! Làm việc xong rồi {xưng} vui nha {gọi} 🎵"
+    },
+    "sound": null
+   },
+   {
+    "image": "poke.gif",
+    "thumb": "thumbs/poke.png",
+    "texts": {
+     "vi": "Chọc chọc! {Xưng} hỏi thăm {gọi} nè, hôm nay ổn không? 👉"
+    },
+    "sound": null
+   },
+   {
+    "image": "pool-cart.gif",
+    "thumb": "thumbs/pool-cart.png",
+    "texts": {
+     "vi": "Đi chơi thôi nè, {gọi} cũng ra ngoài hít thở chút đi nha 🛁"
+    },
+    "sound": null
+   },
+   {
+    "image": "popcorn.gif",
+    "thumb": "thumbs/popcorn.png",
+    "texts": {
+     "vi": "Bắp rang đây! Làm xong việc {xưng} thưởng cho {gọi} xem phim nha 🍿"
+    },
+    "sound": null
+   },
+   {
+    "image": "pray.gif",
+    "thumb": "thumbs/pray.png",
+    "texts": {
+     "vi": "Chắp tay cầu cho {gọi} hôm nay làm việc thật suôn sẻ nha 🙏"
+    },
+    "sound": null
+   },
+   {
+    "image": "scroll-phone.gif",
+    "thumb": "thumbs/scroll-phone.png",
+    "texts": {
+     "vi": "Lướt điện thoại hoài là mỏi mắt đó {gọi}, cất đi nghỉ xíu nha 📱"
+    },
+    "sound": null
+   },
+   {
+    "image": "shark.gif",
+    "thumb": "thumbs/shark.png",
+    "texts": {
+     "vi": "Cá mập nhỏ nhắc nè: {gọi} uống nước đi nào! 💧"
+    },
+    "sound": null
+   },
+   {
+    "image": "shout.gif",
+    "thumb": "thumbs/shout.png",
+    "texts": {
+     "vi": "Aaaa! {Gọi} hét lên xả stress một cái đi, rồi {xưng} làm tiếp nha 📣"
+    },
+    "sound": null
+   },
+   {
+    "image": "sly.gif",
+    "thumb": "thumbs/sly.png",
+    "texts": {
+     "vi": "Hmm, {gọi} đang giấu chuyện gì đó đúng không nè 🤭"
+    },
+    "sound": null
+   },
+   {
+    "image": "snack-bag.gif",
+    "thumb": "thumbs/snack-bag.png",
+    "texts": {
+     "vi": "Có snack nè, {gọi} nhâm nhi chút cho đỡ căng thẳng nha 🥔"
+    },
+    "sound": null
+   },
+   {
+    "image": "snack-craving.gif",
+    "thumb": "thumbs/snack-craving.png",
+    "texts": {
+     "vi": "Thèm snack quá… {gọi} có đang đói không, ăn nhẹ chút đi nha 🍟"
+    },
+    "sound": null
+   },
+   {
+    "image": "sob.gif",
+    "thumb": "thumbs/sob.png",
+    "texts": {
+     "vi": "Huhu {gọi} đừng khóc nha, thương {gọi} nhiều lắm 😭"
+    },
+    "sound": null
+   },
+   {
+    "image": "sprawl.gif",
+    "thumb": "thumbs/sprawl.png",
+    "texts": {
+     "vi": "Nằm bẹp luôn, hết pin rồi {gọi} ơi. Nghỉ chút rồi sạc đầy lại nha 🔋"
+    },
+    "sound": null
+   },
+   {
+    "image": "squish.gif",
+    "thumb": "thumbs/squish.png",
+    "texts": {
+     "vi": "Véo má nhẹ nhẹ nè, {gọi} xứng đáng được cưng lắm đó 🥹"
+    },
+    "sound": null
+   },
+   {
+    "image": "struggle.gif",
+    "thumb": "thumbs/struggle.png",
+    "texts": {
+     "vi": "Đừng cản {xưng}! {Gọi} ơi, đừng thức khuya nữa, đi ngủ đi nha 😤"
+    },
+    "sound": null
+   },
+   {
+    "image": "sword.gif",
+    "thumb": "thumbs/sword.png",
+    "texts": {
+     "vi": "Xông pha thôi! Làm xong việc này rồi {gọi} nghỉ nha ⚔️"
+    },
+    "sound": null
+   },
+   {
+    "image": "teary.gif",
+    "thumb": "thumbs/teary.png",
+    "texts": {
+     "vi": "{Gọi} ơi, buồn thì nói ra nghe nha, đừng giữ một mình 🥺"
+    },
+    "sound": null
+   },
+   {
+    "image": "thinking.gif",
+    "thumb": "thumbs/thinking.png",
+    "texts": {
+     "vi": "Để nghĩ xíu… à, {gọi} nên nghỉ giải lao năm phút nha 🤔"
+    },
+    "sound": null
+   },
+   {
+    "image": "tucked-in.gif",
+    "thumb": "thumbs/tucked-in.png",
+    "texts": {
+     "vi": "Chui vào chăn ấm thôi, tối nay {gọi} ngủ thật ngon nha 🛏️"
+    },
+    "sound": null
+   },
+   {
+    "image": "unicorn-ride.gif",
+    "thumb": "thumbs/unicorn-ride.png",
+    "texts": {
+     "vi": "Phi nước đại thôi! Cố thêm chút nữa là xong việc rồi {gọi} ơi 🦄"
+    },
+    "sound": null
+   },
+   {
+    "image": "unimpressed.gif",
+    "thumb": "thumbs/unimpressed.png",
+    "texts": {
+     "vi": "{Gọi} ngồi lâu quá rồi đó, đứng dậy đi lại xíu nha, để ý rồi nhé 😒"
+    },
+    "sound": null
+   },
+   {
+    "image": "wake-grumpy.gif",
+    "thumb": "thumbs/wake-grumpy.png",
+    "texts": {
+     "vi": "Hứ, đừng đánh thức người ta! Mà {gọi} cũng nhớ ngủ sớm nha 💤"
+    },
+    "sound": null
+   },
+   {
+    "image": "yawn.gif",
+    "thumb": "thumbs/yawn.png",
+    "texts": {
+     "vi": "Ngáp ngáp… {gọi} buồn ngủ rồi hả? Nghỉ xíu nha 😴"
+    },
+    "sound": null
+   }
+  ],
+  "messages": {
+   "vi": [
+    "Uống miếng nước đi nè {gọi} ơi 💧",
+    "Nghỉ xíu thôi nha, mắt {gọi} mỏi rồi đó 👀",
+    "Đứng dậy vươn vai cái nào, rắc rắc rắc~",
+    "Nhìn xa 20 giây cho mắt được thở nha 🌿",
+    "Ngồi thẳng lưng lên nào, {gọi} đang cong như dấu hỏi kìa 🙈",
+    "Hít sâu vào… thở ra thật từ từ nha 🍃",
+    "Cứ từ từ thôi, {gọi} đang làm tốt lắm luôn á! ✨",
+    "Hôm nay {gọi} ăn gì chưa nè? Đừng bỏ bữa nha 🍚",
+    "Đi dạo một vòng cho đôi chân vui nè 🚶",
+    "Cười cái coi, {gọi} cười dễ thương nhất luôn 😊",
+    "Đang nghĩ về {gọi} nè 💭",
+    "Nhớ chớp mắt nha, đừng nhìn màn hình hoài 😳",
+    "Thả lỏng vai đi, {gọi} đâu phải rùa đâu 🐢",
+    "Ăn chút trái cây cho khỏe nha 🍓",
+    "Tự hào về {gọi} lắm luôn đó! 🥹",
+    "Từng việc một thôi, từ từ rồi sẽ xong nè 🌸",
+    "Hôm nay nhớ ôm ai đó nha, ôm ôm 🤗",
+    "Mở cửa sổ ra hít chút không khí trong lành nè 🌤️",
+    "Đừng làm việc lâu quá, nghỉ ngơi cũng quan trọng lắm đó 🫶",
+    "Gửi {gọi} cái ôm thiệt to nè! 🤗",
+    "Đến giờ ăn vặt rồi, hehe 🍪",
+    "Chụt chụt~ 😘",
+    "Yêu {gọi} nhiều lắm luôn! 💖",
+    "Giờ của {gọi} đây!!! 🐼"
+   ]
+  },
+  "defaultSound": "zadano.wav"
+ }
+}

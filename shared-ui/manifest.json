@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Bubu",
+  "version": "2.1",
+  "description": "Bạn đồng hành nhỏ xinh: cứ vài phút lại hiện ra với một lời nhắc và âm thanh dễ thương.",
+  "permissions": ["alarms", "storage", "scripting", "offscreen", "contextMenus", "notifications", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Bubu",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "web_accessible_resources": [
+    { "resources": ["characters/*"], "matches": ["<all_urls>"] }
+  ]
+}

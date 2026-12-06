@@ -1,0 +1,306 @@
+// Kết nối bạn bè (WebSocket tới relay). Thiết kế cho RAM thấp:
+//  - một luồng chặn (blocking) duy nhất, không có runtime async, không có WebView nào chạy nền;
+//  - TLS dùng chính thư viện của hệ điều hành (native-tls), không đóng gói thêm thư viện mã hóa;
+//  - luồng ngủ trong lúc chờ dữ liệu (đọc có timeout ngắn), không tốn CPU khi rảnh.
+use super::*;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::time::{Instant, SystemTime};
+use tungstenite::{client::IntoClientRequest, http::HeaderValue, stream::MaybeTlsStream, Error as WsErr, Message};
+
+pub const DEFAULT_SERVER: &str = "https://bubu-relay.love-bubu.workers.dev";
+const POLL: Duration = Duration::from_millis(300); // chu kỳ kiểm tra tin cần gửi / dừng luồng
+const PING_EVERY: Duration = Duration::from_secs(20);
+const DEAD_AFTER: Duration = Duration::from_secs(45); // quá lâu không nhận được gì (kể cả pong) -> coi là chết, nối lại
+const WAKE_GAP: Duration = Duration::from_secs(10); // đồng hồ nhảy quá mức này giữa hai vòng lặp -> máy vừa thức dậy
+const MAX_CHAT: usize = 30;
+
+#[derive(Default)]
+pub struct NetState {
+    tx: Mutex<Option<Sender<String>>>,
+    gen: AtomicU64, // tăng mỗi lần kết nối lại: luồng cũ thấy số khác thì tự thoát
+    up: AtomicBool,
+}
+
+fn valid_id(s: &str, min: usize, max: usize, extra: &[char]) -> bool {
+    (min..=max).contains(&s.len()) && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || extra.contains(&c))
+}
+
+fn net_set(app: &AppHandle, status: &str, online: Option<u64>) {
+    let mut n = get(app, "net").filter(|v| v.is_object()).unwrap_or_else(|| json!({}));
+    n["status"] = json!(status);
+    if let Some(o) = online {
+        n["online"] = json!(o);
+    }
+    set_one(app, "net", n);
+}
+
+// mã định danh máy (ngẫu nhiên, tạo một lần) để máy chủ biết tin nào máy này đã nhận
+fn client_id(app: &AppHandle) -> String {
+    if let Some(Value::String(c)) = get(app, "cid") {
+        if valid_id(&c, 8, 32, &[]) {
+            return c;
+        }
+    }
+    const ABC: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let id: String = (0..20).map(|_| ABC[rnd(app, ABC.len())] as char).collect();
+    set_one(app, "cid", json!(id));
+    id
+}
+
+fn build_url(server: &str, room: &str, cid: &str) -> Option<String> {
+    let s = server.trim().trim_end_matches('/');
+    let (scheme, rest) = s.split_once("://")?;
+    let ws = match scheme {
+        "https" | "wss" => "wss",
+        "http" | "ws" => "ws",
+        _ => return None,
+    };
+    let host = rest.split('/').next().filter(|h| !h.is_empty())?;
+    if !valid_id(room, 8, 48, &['-']) {
+        return None;
+    }
+    Some(format!("{ws}://{host}/ws?room={room}&cid={cid}"))
+}
+
+pub fn connect(app: &AppHandle) {
+    let core = app.state::<Core>();
+    let gen = core.net.gen.fetch_add(1, Ordering::SeqCst) + 1;
+    core.net.up.store(false, Ordering::SeqCst);
+    *core.net.tx.lock().unwrap() = None;
+
+    let c = cfg(app);
+    let server = c["server"].as_str().unwrap_or("").to_string();
+    let room = c["room"].as_str().unwrap_or("").trim().to_lowercase();
+    let url = if server.is_empty() || room.is_empty() { None } else { build_url(&server, &room, &client_id(app)) };
+    let Some(url) = url else {
+        net_set(app, "off", Some(0));
+        return;
+    };
+    let (tx, rx) = channel::<String>();
+    *core.net.tx.lock().unwrap() = Some(tx);
+    let app2 = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("bubu-net".into())
+        .stack_size(512 * 1024)
+        .spawn(move || run(app2, url, rx, gen));
+}
+
+fn open(url: &str) -> Result<tungstenite::WebSocket<MaybeTlsStream<std::net::TcpStream>>, String> {
+    let mut req = url.into_client_request().map_err(|e| e.to_string())?;
+    // máy chủ nhận diện app desktop qua Origin này (xem relay-server/worker.js)
+    req.headers_mut().insert("Origin", HeaderValue::from_static("tauri://localhost"));
+    // có giới hạn thời gian cho cả bước nối TCP lẫn bắt tay TLS: sau khi máy thức dậy mạng có thể chưa sẵn sàng,
+    // không được để luồng kẹt vô hạn ở đây
+    let uri = req.uri().clone();
+    let host = uri.host().ok_or("thiếu host")?.to_string();
+    let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
+    let addr = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port))
+        .map_err(|e| e.to_string())?
+        .next()
+        .ok_or("không phân giải được địa chỉ")?;
+    let stream = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(10)).map_err(|e| e.to_string())?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_nodelay(true);
+    let (ws, _) = tungstenite::client_tls(req, stream).map_err(|e| e.to_string())?;
+    Ok(ws)
+}
+
+fn set_timeout(ws: &mut tungstenite::WebSocket<MaybeTlsStream<std::net::TcpStream>>) {
+    let _ = match ws.get_mut() {
+        MaybeTlsStream::Plain(s) => s.set_read_timeout(Some(POLL)),
+        MaybeTlsStream::NativeTls(s) => s.get_ref().set_read_timeout(Some(POLL)),
+        _ => Ok(()),
+    };
+}
+
+fn run(app: AppHandle, url: String, rx: Receiver<String>, gen: u64) {
+    let alive = |a: &AppHandle| a.state::<Core>().net.gen.load(Ordering::SeqCst) == gen;
+    let mut retry = 0u32;
+    while alive(&app) {
+        net_set(&app, "connecting", None);
+        match open(&url) {
+            Ok(mut ws) => {
+                set_timeout(&mut ws);
+                retry = 0;
+                app.state::<Core>().net.up.store(true, Ordering::SeqCst);
+                net_set(&app, "on", None);
+                dbg(&app, "net: connected");
+                pump(&app, &mut ws, &rx, gen);
+            }
+            Err(e) => dbg(&app, &format!("net: connect error: {e}")),
+        }
+        if !alive(&app) {
+            return;
+        }
+        app.state::<Core>().net.up.store(false, Ordering::SeqCst);
+        net_set(&app, "off", Some(0));
+        retry += 1;
+        let wait = 30.min(1u64 << retry.min(5)); // 2,4,8,16,30,30… giây
+        for _ in 0..wait * 2 {
+            if !alive(&app) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+}
+
+fn pump(app: &AppHandle, ws: &mut tungstenite::WebSocket<MaybeTlsStream<std::net::TcpStream>>, rx: &Receiver<String>, gen: u64) {
+    let mut last_ping = Instant::now();
+    let mut last_rx = Instant::now();
+    let mut last_wall = SystemTime::now(); // đồng hồ treo tường vẫn chạy khi máy ngủ (Instant thì không)
+    loop {
+        let wall = SystemTime::now();
+        if wall.duration_since(last_wall).map(|d| d > WAKE_GAP).unwrap_or(true) {
+            dbg(app, "net: máy vừa thức dậy, nối lại");
+            app.state::<Core>().wake.1.notify_all(); // đánh thức bộ lập lịch để kiểm tra mốc nhắc ngay, không chờ hết phút
+            return;
+        }
+        last_wall = wall;
+        if last_rx.elapsed() > DEAD_AFTER {
+            dbg(app, "net: không thấy phản hồi, nối lại");
+            return;
+        }
+        if app.state::<Core>().net.gen.load(Ordering::SeqCst) != gen {
+            let _ = ws.close(None);
+            return;
+        }
+        loop {
+            match rx.try_recv() {
+                Ok(m) => {
+                    if ws.send(Message::Text(m)).is_err() {
+                        return;
+                    }
+                }
+                Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => break,
+            }
+        }
+        if last_ping.elapsed() >= PING_EVERY {
+            if ws.send(Message::Text("ping".into())).is_err() {
+                return;
+            }
+            last_ping = Instant::now();
+        }
+        match ws.read() {
+            Ok(Message::Text(t)) => {
+                last_rx = Instant::now();
+                on_message(app, &t)
+            }
+            Ok(Message::Close(_)) => return,
+            Ok(_) => last_rx = Instant::now(),
+            Err(WsErr::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => return,
+        }
+    }
+}
+
+// ---------- tin nhận ----------
+struct Msg {
+    scene: String,
+    text: String,
+    from: String,
+    fx: String,
+    pos: String,
+    sz: String,
+    ts: i64,
+}
+
+fn pick<'a>(v: &'a Value, allowed: &[&str]) -> String {
+    v.as_str().filter(|s| allowed.contains(s)).unwrap_or("").to_string()
+}
+
+fn clean(d: &Value) -> Option<Msg> {
+    if !d.is_object() {
+        return None;
+    }
+    let scene = d["scene"].as_str().filter(|s| valid_id(&s.to_lowercase(), 1, 32, &['_', '-'])).unwrap_or("").to_string();
+    let text: String = d["text"].as_str().unwrap_or("").chars().take(140).collect();
+    if scene.is_empty() && text.is_empty() {
+        return None;
+    }
+    Some(Msg {
+        scene,
+        text,
+        from: d["from"].as_str().unwrap_or("").chars().take(20).collect(),
+        fx: pick(&d["fx"], &["up", "run", "bounce", "wiggle", "random"]),
+        pos: pick(&d["pos"], &["br", "bl", "tr", "tl", "c"]),
+        sz: pick(&d["sz"], &["s", "m", "l"]),
+        ts: d["ts"].as_i64().unwrap_or_else(now_ms),
+    })
+}
+
+fn add_chat(app: &AppHandle, me: bool, m: &Msg) {
+    let mut chat = get(app, "chat").and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    chat.push(json!({ "me": me, "from": m.from, "text": m.text, "scene": m.scene, "ts": m.ts }));
+    chat.sort_by_key(|c| c["ts"].as_i64().unwrap_or(0));
+    let skip = chat.len().saturating_sub(MAX_CHAT);
+    set_one(app, "chat", Value::Array(chat.into_iter().skip(skip).collect()));
+}
+
+fn bump_unread(app: &AppHandle, k: i64) {
+    let n = get(app, "unread").and_then(|v| v.as_i64()).unwrap_or(0) + k;
+    set_one(app, "unread", json!(n));
+}
+
+fn show_friend(app: &AppHandle, m: &Msg) {
+    if cfg(app)["dnd"].as_bool().unwrap_or(false) {
+        return; // vẫn lưu tin, chỉ không hiện lên màn hình
+    }
+    show(app, json!({ "scene": m.scene, "text": m.text, "from": m.from, "fx": m.fx, "pos": m.pos, "sz": m.sz, "friend": true }));
+}
+
+fn on_message(app: &AppHandle, data: &str) {
+    let Ok(d) = serde_json::from_str::<Value>(data) else { return }; // "pong"…
+    match d["t"].as_str().unwrap_or("") {
+        "presence" => net_set(app, "on", Some(d["n"].as_u64().unwrap_or(0))),
+        "history" => {
+            // tin nhận lúc offline: đưa hết vào chat, chỉ hiện nhân vật cho tin mới nhất
+            let all: Vec<Msg> = d["msgs"].as_array().map(|a| a.iter().filter_map(clean).collect()).unwrap_or_default();
+            let skip = all.len().saturating_sub(20);
+            let list: Vec<&Msg> = all.iter().skip(skip).collect();
+            let Some(last) = list.last() else { return };
+            for m in &list {
+                add_chat(app, false, m);
+            }
+            bump_unread(app, list.len() as i64);
+            show_friend(app, last);
+        }
+        "signal" => {
+            let Some(m) = clean(&d) else { return };
+            add_chat(app, false, &m);
+            bump_unread(app, 1);
+            show_friend(app, &m);
+        }
+        _ => {}
+    }
+}
+
+// ---------- tin gửi đi (gọi từ giao diện) ----------
+pub fn send(app: &AppHandle, msg: &Value) -> Value {
+    let core = app.state::<Core>();
+    let c = cfg(app);
+    let scene = msg["scene"].as_str().unwrap_or("").to_string();
+    let scene_ok = scene.is_empty() || valid_id(&scene.to_lowercase(), 1, 32, &['_', '-']);
+    let mut text: String = msg["text"].as_str().unwrap_or("").trim().chars().take(140).collect();
+    if text.is_empty() && !scene.is_empty() && scene_ok {
+        text = default_text(app, &scene).chars().take(140).collect(); // ảnh không kèm chữ: dùng lời nhắn có sẵn của ảnh
+    }
+    if !scene_ok || (scene.is_empty() && text.is_empty()) || !core.net.up.load(Ordering::SeqCst) {
+        return json!({ "ok": false });
+    }
+    let nick = c["nick"].as_str().unwrap_or("");
+    let payload = json!({
+        "t": "signal", "scene": scene, "text": text, "from": nick,
+        "fx": pick(&msg["fx"], &["up", "run", "bounce", "wiggle", "random"]),
+        "pos": pick(&msg["pos"], &["br", "bl", "tr", "tl", "c"]),
+        "sz": pick(&msg["sz"], &["s", "m", "l"]),
+    });
+    let sent = core.net.tx.lock().unwrap().as_ref().map(|t| t.send(payload.to_string()).is_ok()).unwrap_or(false);
+    if !sent {
+        return json!({ "ok": false });
+    }
+    add_chat(app, true, &Msg { scene, text, from: nick.chars().take(20).collect(), fx: String::new(), pos: String::new(), sz: String::new(), ts: now_ms() });
+    json!({ "ok": true })
+}

@@ -1,0 +1,15 @@
+{
+  "name": "bubu-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "serve": "serve ../shared-ui -l 1420 --no-clipboard --no-port-switching",
+    "dev": "tauri dev",
+    "build:mac": "tauri build --bundles app,dmg",
+    "build:win": "tauri build --bundles nsis"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "serve": "^14"
+  }
+}

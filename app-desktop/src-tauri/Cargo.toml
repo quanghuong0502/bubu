@@ -1,0 +1,21 @@
+[package]
+name = "bubu-desktop"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri-plugin-autostart = "2"
+tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
+serde_json = "1"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake", "native-tls"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

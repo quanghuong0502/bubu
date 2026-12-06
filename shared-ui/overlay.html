@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bubu</title>
+<style>html,body{margin:0;background:transparent;overflow:hidden}
+  body.thru{pointer-events:none}</style>
+</head>
+<body>
+<!-- Chỉ dùng trong app desktop: cửa sổ trong suốt phủ màn hình, dựng nhân vật bằng content.js. Rust gắn window.__BUBU_PAYLOAD__. -->
+<script>
+  const handlers = [];
+  window.chrome = { runtime: { onMessage: { addListener: (f) => handlers.push(f), removeListener() {} }, sendMessage(m, cb) { const inv = window.__TAURI__ && window.__TAURI__.core.invoke; if (!inv) return cb && cb({ ok: false }); inv('bg_message', { msg: m }).then((r) => cb && cb(r), () => cb && cb({ ok: false })); } } };
+</script>
+<script src="content.js"></script>
+<script>
+  const p = window.__BUBU_PAYLOAD__ || {};
+  if (!p.reply) document.body.classList.add('thru');
+  // tin bạn bè có ô trả lời: cửa sổ tương tác, tự đóng khi nhân vật rời đi
+  if (p.reply) new MutationObserver(() => { if (!window.__kublachHost || !window.__kublachHost.isConnected) { if (window.__kublachSeen) window.__TAURI__.core.invoke('bg_message', { msg: { cmd: 'overlay-close' } }); } else window.__kublachSeen = true; }).observe(document.body, { childList: true });
+  const abs = (u) => new URL(u, location.href).href;
+  if (p.image) p.image = abs(p.image);
+  handlers.forEach((f) => f(p));
+  if (p.sound) new Audio(abs(p.sound)).play().catch(() => {});
+</script>
+</body>
+</html>
