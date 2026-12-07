@@ -67,7 +67,7 @@ pub fn connect(app: &AppHandle) {
     let core = app.state::<Core>();
     let gen = core.net.gen.fetch_add(1, Ordering::SeqCst) + 1;
     core.net.up.store(false, Ordering::SeqCst);
-    *core.net.tx.lock().unwrap() = None;
+    *lk(&core.net.tx) = None;
 
     let c = cfg(app);
     let server = c["server"].as_str().unwrap_or("").to_string();
@@ -78,7 +78,7 @@ pub fn connect(app: &AppHandle) {
         return;
     };
     let (tx, rx) = channel::<String>();
-    *core.net.tx.lock().unwrap() = Some(tx);
+    *lk(&core.net.tx) = Some(tx);
     let app2 = app.clone();
     let _ = std::thread::Builder::new()
         .name("bubu-net".into())
@@ -297,7 +297,7 @@ pub fn send(app: &AppHandle, msg: &Value) -> Value {
         "pos": pick(&msg["pos"], &["br", "bl", "tr", "tl", "c"]),
         "sz": pick(&msg["sz"], &["s", "m", "l"]),
     });
-    let sent = core.net.tx.lock().unwrap().as_ref().map(|t| t.send(payload.to_string()).is_ok()).unwrap_or(false);
+    let sent = lk(&core.net.tx).as_ref().map(|t| t.send(payload.to_string()).is_ok()).unwrap_or(false);
     if !sent {
         return json!({ "ok": false });
     }
