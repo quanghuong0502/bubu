@@ -80,8 +80,12 @@ function renderNet() {
   $("netRetry").hidden = st !== "off";
   renderComposer(); renderChat();
 }
+let chatSig = "";
 function renderChat() {
   const box = $("chat");
+  const sig = JSON.stringify(chat) + "|" + !!(cfg.server && cfg.room);   // không đổi thì khỏi dựng lại (tránh giải mã lại hàng chục GIF)
+  if (sig === chatSig && box.dataset.init === "1") return;
+  chatSig = sig;
   const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
   if (!chat.length) {
     const set = cfg.server && cfg.room;
@@ -347,6 +351,6 @@ async function init() {
       if (old && (old.self !== cfg.self || old.call !== cfg.call)) reloadCatalog();   // lời nhắn mặc định đổi theo xưng hô
     }
   });
-  setInterval(updateStatus, 1000);
+  setInterval(() => { if (document.visibilityState === "visible") updateStatus(); }, 1000);
 }
 init();

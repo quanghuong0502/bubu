@@ -22,6 +22,10 @@ const CHARACTERS: &str = include_str!("../../../shared-ui/characters.json");
 const GRACE_MIN: i64 = 20; // trễ quá số phút này thì bỏ qua mốc lịch
 const FX: [&str; 4] = ["up", "run", "bounce", "wiggle"];
 
+fn lk<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 struct TrayItems {
     auto: CheckMenuItem<tauri::Wry>,
     sched: CheckMenuItem<tauri::Wry>,
@@ -48,7 +52,7 @@ fn rnd(app: &AppHandle, n: usize) -> usize {
         return 0;
     }
     let core = app.state::<Core>();
-    let mut s = core.seed.lock().unwrap();
+    let mut s = lk(&core.seed);
     *s ^= *s << 13;
     *s ^= *s >> 7;
     *s ^= *s << 17;
@@ -74,13 +78,13 @@ fn dbg(app: &AppHandle, msg: &str) {
 
 // ---------- dữ liệu (lưu file JSON trong thư mục dữ liệu app) ----------
 fn get(app: &AppHandle, k: &str) -> Option<Value> {
-    app.state::<Core>().store.lock().unwrap().get(k).cloned()
+    lk(&app.state::<Core>().store).get(k).cloned()
 }
 fn set(app: &AppHandle, items: Map<String, Value>) {
     let core = app.state::<Core>();
     let mut ch = Map::new();
     {
-        let mut s = core.store.lock().unwrap();
+        let mut s = lk(&core.store);
         for (k, v) in items {
             if s.get(&k) == Some(&v) {
                 continue; // không đổi: khỏi ghi đĩa, khỏi phát sự kiện
@@ -299,7 +303,7 @@ fn open_overlay(app: &AppHandle, payload: Value, seconds: f64) {
         }
         let n = {
             let core = app2.state::<Core>();
-            let mut g = core.overlay_n.lock().unwrap();
+            let mut g = lk(&core.overlay_n);
             *g += 1;
             *g
         };
@@ -362,11 +366,20 @@ fn open_settings(app: &AppHandle) {
         let _ = w.set_focus();
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("popup.html".into()))
-        .title("Bubu")
-        .inner_size(960.0, 680.0)
-        .min_inner_size(560.0, 420.0)
-        .build();
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        if app2.get_webview_window("main").is_some() {
+            return;
+        }
+        if let Err(e) = WebviewWindowBuilder::new(&app2, "main", WebviewUrl::App("popup.html".into()))
+            .title("Bubu")
+            .inner_size(960.0, 680.0)
+            .min_inner_size(560.0, 420.0)
+            .build()
+        {
+            dbg(&app2, &format!("settings build ERROR: {e}"));
+        }
+    });
 }
 
 // ---------- hẹn giờ ----------
@@ -437,7 +450,7 @@ fn spawn_scheduler(app: AppHandle) {
             }
             {
                 let core = app.state::<Core>();
-                let g = core.wake.0.lock().unwrap();
+                let g = lk(&core.wake.0);
                 let _ = core.wake.1.wait_timeout(g, Duration::from_millis((deadline - now).max(200) as u64));
             }
             let now = now_ms();
@@ -456,15 +469,26 @@ fn spawn_scheduler(app: AppHandle) {
 
 // ---------- tray ----------
 fn refresh_tray(app: &AppHandle) {
-    let core = app.state::<Core>();
-    let guard = core.tray.lock().unwrap();
-    if let Some(t) = guard.as_ref() {
-        let c = cfg(app);
-        let _ = t.auto.set_checked(running(app));
-        let _ = t.sched.set_checked(c["sched_on"].as_bool().unwrap_or(true));
-        let _ = t.random.set_checked(c["random"].as_bool().unwrap_or(false));
-        let _ = t.sound.set_checked(c["sound"].as_bool().unwrap_or(true));
-    }
+    // set_checked chờ luồng chính trả lời: tuyệt đối không giữ khoá tray ở luồng khác khi gọi (sẽ deadlock với luồng chính).
+    // Chuyển cả việc khóa + cập nhật sang luồng chính, không chờ.
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let c = cfg(&app2);
+        let (r, sc, rd, sd) = (
+            running(&app2),
+            c["sched_on"].as_bool().unwrap_or(true),
+            c["random"].as_bool().unwrap_or(false),
+            c["sound"].as_bool().unwrap_or(true),
+        );
+        let core = app2.state::<Core>();
+        let guard = lk(&core.tray);
+        if let Some(t) = guard.as_ref() {
+            let _ = t.auto.set_checked(r);
+            let _ = t.sched.set_checked(sc);
+            let _ = t.random.set_checked(rd);
+            let _ = t.sound.set_checked(sd);
+        }
+    });
 }
 
 fn toggle_cfg(app: &AppHandle, key: &str) {
@@ -491,7 +515,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
     let (s1, s2) = (PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?);
     let menu = Menu::with_items(app, &[&show_now, &s1, &sched, &auto, &random, &sound, &s2, &settings, &quit])?;
-    *app.state::<Core>().tray.lock().unwrap() = Some(TrayItems { auto, sched, random, sound });
+    *lk(&app.state::<Core>().tray) = Some(TrayItems { auto, sched, random, sound });
 
     let mut b = TrayIconBuilder::with_id("tray").menu(&menu).show_menu_on_left_click(false).tooltip("Bubu");
     if let Some(icon) = app.default_window_icon() {
@@ -524,20 +548,20 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 // ---------- lệnh cho giao diện ----------
 #[tauri::command]
-fn store_get(app: AppHandle, keys: Option<Vec<String>>) -> Value {
+async fn store_get(app: AppHandle, keys: Option<Vec<String>>) -> Value {
     let core = app.state::<Core>();
-    let s = core.store.lock().unwrap();
+    let s = lk(&core.store);
     match keys {
         None => Value::Object(s.clone()),
         Some(ks) => Value::Object(ks.into_iter().filter_map(|k| s.get(&k).map(|v| (k, v.clone()))).collect()),
     }
 }
 #[tauri::command]
-fn store_set(app: AppHandle, items: Map<String, Value>) {
+async fn store_set(app: AppHandle, items: Map<String, Value>) {
     set(&app, items);
 }
 #[tauri::command]
-fn bg_message(app: AppHandle, msg: Value) -> Value {
+async fn bg_message(app: AppHandle, msg: Value) -> Value {
     match msg["cmd"].as_str().unwrap_or("") {
         "start" => {
             if let Value::Object(c) = &msg["config"] {
@@ -619,6 +643,26 @@ fn main() {
             }
             net::connect(&h);
             spawn_scheduler(h.clone());
+            // theo dõi treo: mỗi 15s nhờ luồng chính ghi một dòng; nếu 15s sau chưa ghi thì luồng chính đang kẹt
+            {
+                let hw = h.clone();
+                std::thread::spawn(move || {
+                    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+                    loop {
+                        std::thread::sleep(Duration::from_secs(15));
+                        let ok = Arc::new(AtomicBool::new(false));
+                        let (ok2, h2) = (ok.clone(), hw.clone());
+                        let _ = hw.run_on_main_thread(move || {
+                            ok2.store(true, Ordering::SeqCst);
+                            let _ = &h2;
+                        });
+                        std::thread::sleep(Duration::from_secs(15));
+                        if !ok.load(Ordering::SeqCst) {
+                            dbg(&hw, "WATCHDOG: luồng chính không phản hồi 15s (đang treo)");
+                        }
+                    }
+                });
+            }
             // mở cùng máy (--hidden): chạy nền ở khay, không hiện cửa sổ
             if !std::env::args().any(|a| a == "--hidden") {
                 open_settings(&h);
