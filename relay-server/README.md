@@ -1,4 +1,4 @@
-# Bubu Relay (miễn phí trên Cloudflare)
+# BuDu Relay (miễn phí trên Cloudflare)
 
 1. Tạo tài khoản Cloudflare (miễn phí): https://dash.cloudflare.com/sign-up
 2. Trong thư mục này chạy:
@@ -13,7 +13,7 @@
 Thử local: `npx wrangler dev` rồi dùng server `http://localhost:8787`.
 
 Bảo mật: mã phòng là bí mật duy nhất, ai biết mã đều gửi được tin. Server chỉ chuyển tiếp tin nhắn (tối đa 140 ký tự)
-và tên ảnh (chữ, số, `_`, `-`), giới hạn 1 tin/giây/người và chỉ cho extension Chrome và app desktop Bubu (Origin `tauri://localhost`) kết nối.
+và tên ảnh (chữ, số, `_`, `-`), giới hạn 1 tin/giây/người và chỉ cho extension Chrome và app desktop BuDu (Origin `tauri://localhost`) kết nối.
 Sau khi sửa `worker.js` (ví dụ nới điều kiện Origin), chạy lại `npx wrangler deploy` để máy chủ nhận thay đổi.
 
 Hộp thư tạm: để người đang offline không bị mất tin, server **lưu tối đa 20 tin gần nhất của mỗi phòng trong 24 giờ**

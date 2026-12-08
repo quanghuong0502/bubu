@@ -375,7 +375,7 @@ input[type=time]::-webkit-calendar-picker-indicator{opacity:.6}
 
 /* ---------- tab Nhắn tin: khung chat chiếm hết chiều cao, thanh soạn tin dính đáy ---------- */
 .composer{margin-top:var(--gap);padding:8px;display:flex;flex-direction:column;gap:6px}
-.composer .compose-row{align-items:center;gap:4px}
+.composer .compose-row{align-items:center;gap:2px}
 .composer{padding:8px 10px}
 .icon-btn.tool{color:var(--accent)}
 .icon-btn.tool:hover{color:var(--accent)}
@@ -507,3 +507,8 @@ input[type=time]::-webkit-calendar-picker-indicator{opacity:.6}
 .text.msgin{height:34px;min-height:34px;max-height:104px;padding:7px 14px;line-height:20px;resize:none;overflow-y:auto;display:block;font-family:inherit}
 .composer .compose-row>.icon-btn{margin-bottom:3px}
 .net div span{display:none}
+.nav img.ic{width:32px;height:32px;flex:none;object-fit:contain;border-radius:50%}
+.icon-btn img.ic{width:30px;height:30px;flex:none;object-fit:cover;border-radius:50%}
+.composer .icon-btn{width:32px;height:32px}
+.composer{padding-right:18px}
+.composer .msgin{margin:0 8px}

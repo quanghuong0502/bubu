@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi"><head><meta charset="utf-8"><title>Bubu</title>
+<html lang="vi"><head><meta charset="utf-8"><title>BuDu</title>
 <meta name="color-scheme" content="light dark">
 <script>document.documentElement.dataset.os = /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : "other";</script>
 <link rel="stylesheet" href="popup.css"></head>
@@ -10,23 +10,23 @@
   <div class="titlebar drag"></div>
   <div class="brand">
     <img id="mascot" alt="" draggable="false">
-    <div class="brand-text"><strong>Bubu</strong><span id="sub">—</span></div>
+    <div class="brand-text"><strong>BuDu</strong><span id="sub">—</span></div>
   </div>
   <nav class="nav" role="tablist" aria-label="Mục">
     <button role="tab" data-tab="remind" aria-selected="true" title="Nhắc nhở (⌘/Ctrl+1)">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5a5 5 0 0 0-5 5v3l-1.5 2.5h13L15 10.5v-3a5 5 0 0 0-5-5Zm-2 13a2 2 0 0 0 4 0"/></svg>
+      <img class="ic" src="characters/Bubu/icons/1.png" alt="">
       <span>Nhắc nhở</span></button>
     <button role="tab" data-tab="sched" aria-selected="false" title="Lịch nhắc (⌘/Ctrl+2)">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2"/></svg>
+      <img class="ic" src="characters/Bubu/icons/happy.png" alt="">
       <span>Lịch nhắc</span></button>
     <button role="tab" data-tab="lib" aria-selected="false" title="Thư viện (⌘/Ctrl+3)">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.5" cy="8.5" r="1.5"/><path d="m3.5 14 4-4 3 3 2-2 4 4"/></svg>
+      <img class="ic" src="characters/Bubu/icons/eat.png" alt="">
       <span>Thư viện</span></button>
     <button role="tab" data-tab="friend" aria-selected="false" title="Nhắn tin (⌘/Ctrl+4)">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v9h-7l-3.5 3v-3H3.5z"/></svg>
+      <img class="ic" src="characters/Bubu/icons/cute.png" alt="">
       <span>Nhắn tin</span><span class="badge" id="navBadge" hidden></span></button>
     <button role="tab" data-tab="conn" aria-selected="false" title="Kết nối (⌘/Ctrl+5)">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-1 1M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l1-1"/></svg>
+      <img class="ic" src="characters/Bubu/icons/hug.png" alt="">
       <span>Kết nối</span></button>
   </nav>
 </aside>
@@ -45,6 +45,11 @@
       </div>
       <button id="now" class="btn accent" title="Nhân vật chỉ hiện trên trang web, không hiện trong tab cài đặt này">Hiện ngay</button>
       <div class="bar"><div id="bar"></div></div>
+    </div>
+
+    <div class="group" hidden>
+      <div class="row"><div class="label">Thử tin nhắn tới<small>Mô phỏng một tin từ bạn bè, chạy như tin thật</small><p class="note" id="simMsg" hidden></p></div>
+        <button class="btn" id="simIn" type="button">Mô phỏng</button></div>
     </div>
 
     <h2 class="group-title">Chu kỳ</h2>
@@ -164,11 +169,11 @@
         <button type="button" class="icon-btn" id="attachX" title="Bỏ ảnh đính kèm" aria-label="Bỏ ảnh đính kèm"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </div>
       <div class="compose-row">
-        <button type="button" class="icon-btn tool" id="gifBtn" title="Chọn ảnh GIF" aria-label="Chọn ảnh GIF" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="6" cy="7" r="1"/><path d="M3 12l3.5-3.5L9 11l2-2 2 2"/></svg></button>
-        <button type="button" class="icon-btn tool" id="optBtn" title="Cách hiện trên máy bạn bè" aria-label="Cách hiện trên máy bạn bè" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6"/><circle cx="10" cy="5" r="1.5"/><circle cx="6" cy="11" r="1.5"/></svg></button>
+        <button type="button" class="icon-btn tool" id="gifBtn" title="Chọn ảnh GIF" aria-label="Chọn ảnh GIF" aria-haspopup="listbox" aria-expanded="false"><img class="ic" src="characters/Bubu/icons/dance.png" alt=""></button>
+        <button type="button" class="icon-btn tool" id="optBtn" title="Cách hiện trên máy bạn bè" aria-label="Cách hiện trên máy bạn bè" aria-haspopup="dialog" aria-expanded="false"><img class="ic" src="characters/Bubu/icons/cute.png" alt=""></button>
         <textarea class="text msgin" id="msgText" rows="1" maxlength="140" placeholder="Nhập tin nhắn…" autocomplete="off" aria-label="Tin nhắn"></textarea>
         <span class="count" id="msgCount" hidden aria-live="off"></span>
-        <button id="sendBtn" class="icon-btn send" type="button" title="Gửi (Enter)" aria-label="Gửi"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8L14 2l-3.5 12L8 9.2 2 8zM8 9.2L14 2"/></svg></button>
+        <button id="sendBtn" class="icon-btn send" type="button" title="Gửi (Enter)" aria-label="Gửi"><img class="ic" src="characters/Bubu/icons/happy.png" alt=""></button>
       </div>
       <p class="note" id="sendMsg" hidden></p>
     </div>

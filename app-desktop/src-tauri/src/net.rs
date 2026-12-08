@@ -27,6 +27,7 @@ fn valid_id(s: &str, min: usize, max: usize, extra: &[char]) -> bool {
 }
 
 fn net_set(app: &AppHandle, status: &str, online: Option<u64>) {
+    let _g = lk(&RMW);
     let mut n = get(app, "net").filter(|v| v.is_object()).unwrap_or_else(|| json!({}));
     n["status"] = json!(status);
     if let Some(o) = online {
@@ -95,11 +96,26 @@ fn open(url: &str) -> Result<tungstenite::WebSocket<MaybeTlsStream<std::net::Tcp
     let uri = req.uri().clone();
     let host = uri.host().ok_or("thiếu host")?.to_string();
     let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
-    let addr = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port))
-        .map_err(|e| e.to_string())?
-        .next()
-        .ok_or("không phân giải được địa chỉ")?;
-    let stream = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(10)).map_err(|e| e.to_string())?;
+    // getaddrinfo không có timeout (sau khi máy thức dậy có thể kẹt rất lâu): phân giải ở luồng phụ, chờ tối đa 8 giây
+    let (dtx, drx) = channel::<Result<Vec<std::net::SocketAddr>, String>>();
+    let h2 = host.clone();
+    let _ = std::thread::Builder::new().name("bubu-dns".into()).stack_size(256 * 1024).spawn(move || {
+        let r = std::net::ToSocketAddrs::to_socket_addrs(&(h2.as_str(), port)).map(|i| i.collect()).map_err(|e| e.to_string());
+        let _ = dtx.send(r);
+    });
+    let addrs = drx.recv_timeout(Duration::from_secs(8)).map_err(|_| "phân giải tên miền quá thời gian".to_string())??;
+    let mut last_err = String::from("không phân giải được địa chỉ");
+    let mut conn = None;
+    for addr in addrs {
+        match std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(10)) {
+            Ok(s) => {
+                conn = Some(s);
+                break;
+            }
+            Err(e) => last_err = e.to_string(),
+        }
+    }
+    let stream = conn.ok_or(last_err)?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_nodelay(true);
@@ -122,6 +138,10 @@ fn run(app: AppHandle, url: String, rx: Receiver<String>, gen: u64) {
         net_set(&app, "connecting", None);
         match open(&url) {
             Ok(mut ws) => {
+                if !alive(&app) {
+                    let _ = ws.close(None); // đã có luồng mới thay thế: không được ghi đè trạng thái của nó
+                    return;
+                }
                 set_timeout(&mut ws);
                 retry = 0;
                 app.state::<Core>().net.up.store(true, Ordering::SeqCst);
@@ -155,7 +175,7 @@ fn pump(app: &AppHandle, ws: &mut tungstenite::WebSocket<MaybeTlsStream<std::net
         let wall = SystemTime::now();
         if wall.duration_since(last_wall).map(|d| d > WAKE_GAP).unwrap_or(true) {
             dbg(app, "net: máy vừa thức dậy, nối lại");
-            app.state::<Core>().wake.1.notify_all(); // đánh thức bộ lập lịch để kiểm tra mốc nhắc ngay, không chờ hết phút
+            wake(app); // đánh thức bộ lập lịch để kiểm tra mốc nhắc ngay, không chờ hết phút
             return;
         }
         last_wall = wall;
@@ -232,6 +252,7 @@ fn clean(d: &Value) -> Option<Msg> {
 }
 
 fn add_chat(app: &AppHandle, me: bool, m: &Msg) {
+    let _g = lk(&RMW);
     let mut chat = get(app, "chat").and_then(|v| v.as_array().cloned()).unwrap_or_default();
     chat.push(json!({ "me": me, "from": m.from, "text": m.text, "scene": m.scene, "ts": m.ts }));
     chat.sort_by_key(|c| c["ts"].as_i64().unwrap_or(0));
@@ -240,6 +261,7 @@ fn add_chat(app: &AppHandle, me: bool, m: &Msg) {
 }
 
 fn bump_unread(app: &AppHandle, k: i64) {
+    let _g = lk(&RMW);
     let n = get(app, "unread").and_then(|v| v.as_i64()).unwrap_or(0) + k;
     set_one(app, "unread", json!(n));
 }
@@ -251,7 +273,7 @@ fn show_friend(app: &AppHandle, m: &Msg) {
     show(app, json!({ "scene": m.scene, "text": m.text, "from": m.from, "fx": m.fx, "pos": m.pos, "sz": m.sz, "friend": true }));
 }
 
-fn on_message(app: &AppHandle, data: &str) {
+pub fn on_message(app: &AppHandle, data: &str) {
     let Ok(d) = serde_json::from_str::<Value>(data) else { return }; // "pong"…
     match d["t"].as_str().unwrap_or("") {
         "presence" => net_set(app, "on", Some(d["n"].as_u64().unwrap_or(0))),

@@ -127,6 +127,9 @@ async function show(opts = {}) {
     from: opts.from || "",
     fx, pos, sz,
     reply: !!opts.friend,               // hiện nút phản hồi nhanh khi tin đến từ bạn bè
+    gifIcon: chrome.runtime.getURL("characters/Bubu/icons/dance.png"),   // icon nút GIF trong bong bóng
+    sendIcon: chrome.runtime.getURL("characters/Bubu/icons/happy.png"),  // icon nút gửi trong bong bóng
+    scenes: opts.friend ? cat.scenes.filter((s) => !s.hidden).map((s) => ({ id: s.id, label: s.label, thumb: s.thumb })) : undefined,   // lưới GIF để người nhận chọn gửi lại
     seconds: Math.max(3, +cfg.show_secs || 5, opts.friend ? 8 : 0, opts.text ? Math.min(20, 4 + Math.ceil(opts.text.length / 12)) : 0),
   };
 
@@ -134,7 +137,7 @@ async function show(opts = {}) {
   if (!shown) {
     chrome.notifications.create({
       type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"),
-      title: "Bubu", message,
+      title: "BuDu", message,
     });
   }
   if (cfg.sound) {
@@ -220,6 +223,10 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     if (msg.cmd === "start") { if (msg.config) await setCfg(msg.config); await start(); }
     else if (msg.cmd === "stop") await stop();
     else if (msg.cmd === "show") await show();
+    else if (msg.cmd === "simulate") {           // mô phỏng một tin từ bạn bè, đi đúng đường xử lý tin thật
+      await receiveSignal({ t: "signal", from: "Bạn", text: SIM_TEXTS[Math.floor(Math.random() * SIM_TEXTS.length)], ts: Date.now() });
+      return reply({ ok: true });
+    }
     else if (msg.cmd === "net-reconnect") { retry = 0; await connect(); }
     else if (msg.cmd === "send") {
       const cfg = await getCfg();
@@ -361,15 +368,19 @@ async function onNet(data) {
     const last = list[list.length - 1];
     show({ scene: last.scene, text: last.text, from: last.from, fx: last.fx, pos: last.pos, sz: last.sz, friend: true });
   }
-  else if (d.t === "signal") {
-    const m = cleanMsg(d);
-    if (!m) return;
-    await addChat({ me: false, from: m.from, text: m.text, scene: m.scene });
-    await bumpUnread(1);
-    if ((await getCfg()).dnd) return;               // vẫn lưu tin, chỉ không hiện lên màn hình
-    show({ scene: m.scene, text: m.text, from: m.from, fx: m.fx, pos: m.pos, sz: m.sz, friend: true });
-  }
+  else if (d.t === "signal") await receiveSignal(d);
 }
+
+// tin từ bạn bè (dùng chung cho tin thật và tin mô phỏng)
+async function receiveSignal(d) {
+  const m = cleanMsg(d);
+  if (!m) return;
+  await addChat({ me: false, from: m.from, text: m.text, scene: m.scene });
+  await bumpUnread(1);
+  if ((await getCfg()).dnd) return;               // vẫn lưu tin, chỉ không hiện lên màn hình
+  show({ scene: m.scene, text: m.text, from: m.from, fx: m.fx, pos: m.pos, sz: m.sz, friend: true });
+}
+const SIM_TEXTS = ["Nhớ bạn quá!", "Nhớ uống nước nha 💧", "Hôm nay bạn ổn không?", "Đi ngủ sớm đi nhé 🌙", "Cố lên, bạn làm được mà!"];
 chrome.alarms.create("sched", { periodInMinutes: 1 });       // kiểm tra lịch nhắc cố định mỗi phút
 runSchedule();
 chrome.alarms.create("net-check", { periodInMinutes: 1 });   // budi service worker i vraća vezu
