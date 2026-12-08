@@ -1,4 +1,4 @@
-# Bubu
+# BuDu
 
 Bé nhắc việc trên màn hình: nhân vật hiện lên kèm lời nhắn, theo chu kỳ hoặc theo lịch, và nhắn tin với bạn bè.
 

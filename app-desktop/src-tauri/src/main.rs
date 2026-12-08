@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-// Bubu desktop: lõi nhẹ bằng Rust. Không có WebView nào chạy nền:
+// BuDu desktop: lõi nhẹ bằng Rust. Không có WebView nào chạy nền:
 // dữ liệu, hẹn giờ, lịch nhắc, tray đều ở đây; cửa sổ cài đặt và overlay chỉ tạo khi cần rồi hủy.
 
 use chrono::{Datelike, Local, Timelike};
@@ -8,7 +8,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{Condvar, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
@@ -26,6 +26,10 @@ fn lk<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+// khóa cho các thao tác "đọc rồi ghi" (get -> sửa -> set) để các luồng không ghi đè nhau.
+// Chỉ giữ trong phạm vi hẹp, tuyệt đối không gọi hàm khác cũng lấy khóa này khi đang giữ (không reentrant).
+static RMW: Mutex<()> = Mutex::new(());
+
 struct TrayItems {
     auto: CheckMenuItem<tauri::Wry>,
     sched: CheckMenuItem<tauri::Wry>,
@@ -36,7 +40,9 @@ struct TrayItems {
 struct Core {
     store: Mutex<Map<String, Value>>,
     path: PathBuf,
-    wake: (Mutex<()>, Condvar),
+    wake: (Mutex<bool>, Condvar), // cờ + condvar: báo thức không bị mất nếu đến trước lúc luồng bắt đầu chờ
+    dirty: (Mutex<bool>, Condvar), // có thay đổi chưa ghi đĩa
+    io: Mutex<()>,                 // tuần tự hóa việc ghi file
     tray: Mutex<Option<TrayItems>>,
     seed: Mutex<u64>,
     overlay_n: Mutex<u32>,
@@ -62,7 +68,9 @@ fn num(v: &Value, default: f64) -> f64 {
     v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).unwrap_or(default)
 }
 fn wake(app: &AppHandle) {
-    app.state::<Core>().wake.1.notify_all();
+    let core = app.state::<Core>();
+    *lk(&core.wake.0) = true;
+    core.wake.1.notify_all();
 }
 
 // ---------- log chẩn đoán (bubu.log trong thư mục dữ liệu app) ----------
@@ -70,7 +78,12 @@ fn dbg(app: &AppHandle, msg: &str) {
     use std::io::Write;
     let core = app.state::<Core>();
     if let Some(dir) = core.path.parent() {
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("bubu.log")) {
+        let log = dir.join("bubu.log");
+        // xoay vòng: quá 512KB thì đổi thành bubu.log.old (giữ một bản)
+        if fs::metadata(&log).map(|m| m.len() > 512 * 1024).unwrap_or(false) {
+            let _ = fs::rename(&log, dir.join("bubu.log.old"));
+        }
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&log) {
             let _ = writeln!(f, "{} {}", Local::now().format("%H:%M:%S"), msg);
         }
     }
@@ -95,10 +108,39 @@ fn set(app: &AppHandle, items: Map<String, Value>) {
         if ch.is_empty() {
             return;
         }
-        let _ = fs::write(&core.path, serde_json::to_vec(&*s).unwrap_or_default());
     }
+    // ghi đĩa do luồng riêng làm (gộp thay đổi, ghi nguyên tử): không bao giờ chặn luồng gọi hay giữ khóa dữ liệu khi đĩa chậm
+    *lk(&core.dirty.0) = true;
+    core.dirty.1.notify_one();
     let _ = app.emit("store-changed", Value::Object(ch));
     refresh_tray(app);
+}
+
+// ghi nguyên tử: ghi file tạm rồi đổi tên, crash giữa chừng không làm hỏng store.json
+fn flush(app: &AppHandle) {
+    let core = app.state::<Core>();
+    let _io = lk(&core.io);
+    let bytes = serde_json::to_vec(&*lk(&core.store)).unwrap_or_default();
+    if bytes.is_empty() {
+        return;
+    }
+    let tmp = core.path.with_extension("json.tmp");
+    if fs::write(&tmp, &bytes).is_ok() && fs::rename(&tmp, &core.path).is_err() {
+        dbg(app, "store: không đổi tên được file tạm");
+    }
+}
+
+fn spawn_writer(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        {
+            let core = app.state::<Core>();
+            let g = lk(&core.dirty.0);
+            let _g = core.dirty.1.wait_while(g, |d| !*d).unwrap_or_else(|e| e.into_inner());
+        }
+        std::thread::sleep(Duration::from_millis(150)); // gộp các thay đổi liền nhau
+        *lk(&app.state::<Core>().dirty.0) = false;
+        flush(&app);
+    });
 }
 fn set_one(app: &AppHandle, k: &str, v: Value) {
     let mut m = Map::new();
@@ -126,6 +168,7 @@ fn state(app: &AppHandle) -> Value {
     s
 }
 fn set_state(app: &AppHandle, patch: Value) {
+    let _g = lk(&RMW);
     let mut s = state(app);
     if let Value::Object(p) = patch {
         for (k, v) in p {
@@ -141,10 +184,12 @@ fn running(app: &AppHandle) -> bool {
 // ---------- danh mục GIF + lời nhắn + lịch (đọc characters.json và chỉnh sửa của người dùng) ----------
 struct Scene {
     id: String,
+    label: String,
     texts: Vec<String>,
     hidden: bool,
     sound: Option<String>,
     image: String,
+    thumb: String,
 }
 struct Catalog {
     name: String,
@@ -194,12 +239,16 @@ fn catalog(app: &AppHandle) -> Catalog {
         let ov = &lib["scenes"][id.as_str()];
         let def = sc["texts"]["vi"].as_str().or_else(|| sc["texts"][""].as_str()).map(|s| vec![pron(app, s)]).unwrap_or_default();
         let texts = if ov["texts"].is_array() { strings(&ov["texts"]) } else { def };
+        let label = ov["label"].as_str().map(String::from).or_else(|| ch["labels"]["vi"][id.as_str()].as_str().map(String::from)).unwrap_or_else(|| id.clone());
+        let thumb = format!("characters/{}/{}", name, sc["thumb"].as_str().unwrap_or(image.as_str()));
         scenes.push(Scene {
             id,
+            label,
             texts,
             hidden: ov["hidden"].as_bool().unwrap_or(false),
             sound: sc["sound"].as_str().map(String::from),
             image,
+            thumb,
         });
     }
     let mut messages: Vec<String> = strings(&ch["messages"]["vi"]).iter().map(|s| pron(app, s)).collect();
@@ -287,15 +336,27 @@ fn show(app: &AppHandle, o: Value) {
     let payload = json!({
         "type": "kublach-show", "character": cat.name, "message": message,
         "image": scene.map(|s| format!("characters/{}/{}", cat.name, s.image)),
-        "from": o["from"].as_str().unwrap_or(""), "fx": fx, "pos": pos, "sz": sz, "reply": friend,
+        "from": o["from"].as_str().unwrap_or(""), "fx": fx, "pos": pos, "sz": sz, "reply": friend, "gifIcon": "characters/Bubu/icons/dance.png", "sendIcon": "characters/Bubu/icons/happy.png", "scenes": if friend { cat.scenes.iter().filter(|s| !s.hidden).map(|s| json!({ "id": s.id, "label": s.label, "thumb": s.thumb })).collect::<Vec<Value>>() } else { vec![] },
         "seconds": seconds, "sound": sound,
     });
     open_overlay(app, payload, seconds);
 }
 
+// vùng nhân vật + bong bóng (toạ độ CSS trong cửa sổ overlay), do giao diện overlay báo lên
+// kèm thời điểm báo: quá cũ (giao diện overlay đã chết/treo) thì coi như không có, để không chặn chuột vô thời hạn
+type HitRect = Option<(f64, f64, f64, f64, Instant)>;
+fn hit_rect() -> &'static Mutex<HitRect> {
+    static R: std::sync::OnceLock<Mutex<HitRect>> = std::sync::OnceLock::new();
+    R.get_or_init(|| Mutex::new(None))
+}
+
 fn open_overlay(app: &AppHandle, payload: Value, seconds: f64) {
+    // tạo/hủy WebView2 ngay trên luồng chính dễ treo trên Windows (khởi tạo WebView2 bơm message lồng nhau),
+    // nên làm ở luồng riêng như open_settings; GATE giữ cho các lần mở không chồng lên nhau
     let app2 = app.clone();
-    let _ = app.run_on_main_thread(move || {
+    let _ = std::thread::Builder::new().name("bubu-overlay".into()).spawn(move || {
+        static GATE: Mutex<()> = Mutex::new(());
+        let _gate = lk(&GATE);
         for (label, w) in app2.webview_windows() {
             if label.starts_with("overlay") {
                 let _ = w.destroy();
@@ -314,21 +375,10 @@ fn open_overlay(app: &AppHandle, payload: Value, seconds: f64) {
             }
             None => (0.0, 0.0, 1280.0, 800.0),
         };
-        // tin bạn bè có ô trả lời: cửa sổ nhỏ ở đúng góc (không chặn chuột cả màn hình); tin thường: phủ màn hình, chuột đi xuyên qua
+        // mọi nhân vật dùng cửa sổ phủ toàn màn hình, trong suốt; tin bạn bè có ô trả lời thì chỉ bắt chuột trên vùng nhân vật
         let interactive = payload["reply"].as_bool().unwrap_or(false);
-        let (x, y, w, h) = if interactive {
-            let (bw, bh) = (480.0_f64.min(mw), 680.0_f64.min(mh));
-            let (px, py) = match payload["pos"].as_str().unwrap_or("br") {
-                "bl" => (mx, my + mh - bh),
-                "tr" => (mx + mw - bw, my),
-                "tl" => (mx, my),
-                "c" => (mx + (mw - bw) / 2.0, my + (mh - bh) / 2.0),
-                _ => (mx + mw - bw, my + mh - bh),
-            };
-            (px, py, bw, bh)
-        } else {
-            (mx, my, mw, mh)
-        };
+        let (x, y, w, h) = (mx, my, mw, mh);
+        *lk(hit_rect()) = None;
         let init = format!("window.__BUBU_PAYLOAD__={};", payload);
         dbg(&app2, &format!("overlay build n={n} at ({x},{y}) size {w}x{h}"));
         let win = WebviewWindowBuilder::new(&app2, format!("overlay-{n}"), WebviewUrl::App("overlay.html".into()))
@@ -349,8 +399,33 @@ fn open_overlay(app: &AppHandle, payload: Value, seconds: f64) {
         }
         if let Ok(win) = win {
             dbg(&app2, "overlay built ok");
-            if !interactive {
-                let _ = win.set_ignore_cursor_events(true); // chuột đi xuyên qua, không cản thao tác
+            let _ = win.set_ignore_cursor_events(true); // mặc định chuột đi xuyên qua, không cản thao tác
+            if interactive {
+                let a = app2.clone();
+                let label = format!("overlay-{n}");
+                std::thread::spawn(move || {
+                    // bật nhận chuột khi con trỏ nằm trong vùng nhân vật/bong bóng, còn lại tắt để chuột đi xuyên qua
+                    let mut last: Option<bool> = None;
+                    loop {
+                        std::thread::sleep(Duration::from_millis(100));
+                        let Some(w) = a.get_webview_window(&label) else { break };
+                        let rect = *lk(hit_rect());
+                        // chưa có vùng (hoặc báo đã quá cũ) thì không cần hỏi luồng chính: chuột đi xuyên qua
+                        let inside = match rect.filter(|r| r.4.elapsed() < Duration::from_secs(1)) {
+                            Some((rx, ry, rw, rh, _)) => {
+                                let (Ok(cur), Ok(pos), Ok(k)) = (w.cursor_position(), w.outer_position(), w.scale_factor()) else { continue };
+                                let (px, py) = (pos.x as f64 + rx * k, pos.y as f64 + ry * k);
+                                cur.x >= px && cur.x <= px + rw * k && cur.y >= py && cur.y <= py + rh * k
+                            }
+                            None => false,
+                        };
+                        if last != Some(inside) {
+                            let _ = w.set_ignore_cursor_events(!inside);
+                            dbg(&a, &format!("hit inside={inside}"));
+                            last = Some(inside);
+                        }
+                    }
+                });
             }
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs_f64(seconds + if interactive { 120.0 } else { 4.0 })); // cửa sổ tương tác tự đóng khi nhân vật rời đi; đây chỉ là chốt an toàn
@@ -372,7 +447,7 @@ fn open_settings(app: &AppHandle) {
             return;
         }
         if let Err(e) = WebviewWindowBuilder::new(&app2, "main", WebviewUrl::App("popup.html".into()))
-            .title("Bubu")
+            .title("BuDu")
             .inner_size(960.0, 680.0)
             .min_inner_size(560.0, 420.0)
             .build()
@@ -451,13 +526,17 @@ fn spawn_scheduler(app: AppHandle) {
             {
                 let core = app.state::<Core>();
                 let g = lk(&core.wake.0);
-                let _ = core.wake.1.wait_timeout(g, Duration::from_millis((deadline - now).max(200) as u64));
+                let wait = Duration::from_millis((deadline - now).max(200) as u64);
+                // chờ theo cờ: báo thức đến trước lúc chờ vẫn được nhận
+                let (mut g, _) = core.wake.1.wait_timeout_while(g, wait, |f| !*f).unwrap_or_else(|e| e.into_inner());
+                *g = false;
             }
             let now = now_ms();
             let st = state(&app);
             if st["running"].as_bool().unwrap_or(false) && st["nextTime"].as_i64().map(|t| t <= now).unwrap_or(false) {
-                show(&app, json!({}));
+                // hẹn lượt kế trước rồi mới hiện: người dùng bấm Dừng trong lúc hiện thì không bị bật lại
                 start(&app);
+                show(&app, json!({}));
             }
             if now / 60000 != last_min {
                 last_min = now / 60000;
@@ -493,12 +572,15 @@ fn refresh_tray(app: &AppHandle) {
 
 fn toggle_cfg(app: &AppHandle, key: &str) {
     let c = cfg(app);
-    let mut m = match get(app, "config") {
-        Some(Value::Object(o)) => o,
-        _ => Map::new(),
-    };
-    m.insert(key.into(), json!(!c[key].as_bool().unwrap_or(false)));
-    set_one(app, "config", Value::Object(m));
+    {
+        let _g = lk(&RMW);
+        let mut m = match get(app, "config") {
+            Some(Value::Object(o)) => o,
+            _ => Map::new(),
+        };
+        m.insert(key.into(), json!(!c[key].as_bool().unwrap_or(false)));
+        set_one(app, "config", Value::Object(m));
+    }
     if key == "random" && running(app) {
         start(app);
     }
@@ -511,13 +593,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let sched = CheckMenuItem::with_id(app, "sched", "Nhắc theo lịch", true, c["sched_on"].as_bool().unwrap_or(true), None::<&str>)?;
     let random = CheckMenuItem::with_id(app, "random", "Ngẫu nhiên", true, c["random"].as_bool().unwrap_or(false), None::<&str>)?;
     let sound = CheckMenuItem::with_id(app, "sound", "Âm thanh", true, c["sound"].as_bool().unwrap_or(true), None::<&str>)?;
-    let settings = MenuItem::with_id(app, "settings", "Mở Bubu…", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Mở BuDu…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
     let (s1, s2) = (PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?);
     let menu = Menu::with_items(app, &[&show_now, &s1, &sched, &auto, &random, &sound, &s2, &settings, &quit])?;
     *lk(&app.state::<Core>().tray) = Some(TrayItems { auto, sched, random, sound });
 
-    let mut b = TrayIconBuilder::with_id("tray").menu(&menu).show_menu_on_left_click(false).tooltip("Bubu");
+    let mut b = TrayIconBuilder::with_id("tray").menu(&menu).show_menu_on_left_click(false).tooltip("BuDu");
     if let Some(icon) = app.default_window_icon() {
         b = b.icon(icon.clone());
     }
@@ -565,6 +647,7 @@ async fn bg_message(app: AppHandle, msg: Value) -> Value {
     match msg["cmd"].as_str().unwrap_or("") {
         "start" => {
             if let Value::Object(c) = &msg["config"] {
+                let _g = lk(&RMW);
                 let mut m = match get(&app, "config") {
                     Some(Value::Object(o)) => o,
                     _ => Map::new(),
@@ -595,6 +678,22 @@ async fn bg_message(app: AppHandle, msg: Value) -> Value {
                 }
             });
         }
+        "simulate" => {
+            // mô phỏng một tin từ bạn bè, đi đúng đường xử lý tin thật (net::on_message)
+            const TEXTS: [&str; 5] = ["Nhớ bạn quá!", "Nhớ uống nước nha 💧", "Hôm nay bạn ổn không?", "Đi ngủ sớm đi nhé 🌙", "Cố lên, bạn làm được mà!"];
+            let text = TEXTS[rnd(&app, TEXTS.len())];
+            net::on_message(&app, &json!({ "t": "signal", "from": "Bạn", "text": text, "ts": now_ms() }).to_string());
+            return json!({ "ok": true });
+        }
+        "overlay-log" => dbg(&app, &format!("overlay js: {}", msg["text"].as_str().unwrap_or(""))),
+        "overlay-hit" => {
+            let r = &msg["rect"];
+            let rect = match (r["x"].as_f64(), r["y"].as_f64(), r["w"].as_f64(), r["h"].as_f64()) {
+                (Some(x), Some(y), Some(w), Some(h)) => Some((x, y, w, h, Instant::now())),
+                _ => None,
+            };
+            *lk(hit_rect()) = rect;
+        }
         "clear-unread" => set_one(&app, "unread", json!(0)),
         "send" => return net::send(&app, &msg),
         "net-reconnect" => net::connect(&app),
@@ -621,11 +720,23 @@ fn main() {
             let dir = app.path().app_data_dir()?;
             let _ = fs::create_dir_all(&dir);
             let path = dir.join("store.json");
-            let store = fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Map<String, Value>>(&b).ok()).unwrap_or_default();
+            let raw = fs::read(&path).ok();
+            let store = match raw.as_ref().and_then(|b| serde_json::from_slice::<Map<String, Value>>(b).ok()) {
+                Some(s) => s,
+                None => {
+                    // file hỏng: giữ lại bản sao để cứu dữ liệu thay vì lặng lẽ ghi đè
+                    if let Some(b) = raw.filter(|b| !b.is_empty()) {
+                        let _ = fs::write(dir.join("store.corrupt.json"), b);
+                    }
+                    Map::new()
+                }
+            };
             app.manage(Core {
                 store: Mutex::new(store),
                 path,
-                wake: (Mutex::new(()), Condvar::new()),
+                wake: (Mutex::new(false), Condvar::new()),
+                dirty: (Mutex::new(false), Condvar::new()),
+                io: Mutex::new(()),
                 tray: Mutex::new(None),
                 seed: Mutex::new((now_ms() as u64) | 1),
                 overlay_n: Mutex::new(0),
@@ -637,6 +748,7 @@ fn main() {
                 std::panic::set_hook(Box::new(move |info| dbg(&hp, &format!("PANIC: {info}"))));
             }
             dbg(&h, "app start");
+            spawn_writer(h.clone());
             build_tray(&h)?;
             if running(&h) {
                 start(&h);
@@ -670,8 +782,9 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Bubu")
+        .expect("error while building BuDu")
         .run(|app, event| match event {
+            RunEvent::Exit => flush(app), // thoát: ghi nốt thay đổi còn chờ
             // đóng cửa sổ cuối cùng thì app vẫn chạy ở tray; chỉ "Thoát" mới tắt hẳn
             RunEvent::ExitRequested { api, code, .. } => {
                 if code.is_none() {

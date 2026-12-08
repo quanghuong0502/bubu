@@ -1,6 +1,6 @@
-name: Build Bubu
+name: Build BuDu
 
-# Chạy tay: tab Actions > Build Bubu > Run workflow. Không tự chạy khi push.
+# Chạy tay: tab Actions > Build BuDu > Run workflow. Không tự chạy khi push.
 on:
   workflow_dispatch:
 

@@ -1,3 +1,10 @@
+// chẩn đoán (app desktop): lỗi JS trong overlay được ghi vào bubu.log
+if (window.__TAURI__ && window.chrome?.runtime) {
+  const logErr = (t) => { try { chrome.runtime.sendMessage({ cmd: "overlay-log", text: String(t).slice(0, 300) }); } catch (e) {} };
+  addEventListener("error", (e) => logErr("error " + e.message + " @" + e.lineno));
+  addEventListener("unhandledrejection", (e) => logErr("reject " + (e.reason && e.reason.message || e.reason)));
+  logErr("content loaded");
+}
 // Nhân vật + bong bóng thoại trên trang web.
 // Thứ tự: tải ảnh xong → nhân vật vào (chuyển động lò xo, bẹp khi tiếp đất) → bong bóng bung ra từ đuôi → chữ hiện từng từ.
 // Thanh thời gian ở đáy bong bóng; rê chuột để tạm dừng. Bấm nhân vật, nút × hoặc Esc để đóng.
@@ -8,7 +15,6 @@
   try { window.__kublachClose?.(true); } catch (e) {}
   try { if (window.__kublachHost) window.__kublachHost.remove(); } catch (e) {}
 
-  const REPLIES = [{ label: "❤️ Thương", scene: "iloveyou" }, { label: "🤗 Ôm lại", scene: "hug" }];
   const SIZE = { s: { img: 140, k: 0.92 }, m: { img: 200, k: 1 }, l: { img: 320, k: 1.15 } };
   const PLACE = {
     br: "right:24px;bottom:24px", bl: "left:24px;bottom:24px",
@@ -59,14 +65,7 @@
     .msg{margin:0 0 2px;font-size:1.3em;font-weight:600;line-height:1.35;letter-spacing:-.005em;word-wrap:break-word;overflow-wrap:anywhere}
     .msg .w{display:inline-block;white-space:pre}
     .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-    .actions{display:flex;gap:6px;margin-top:10px}
-    .actions button{height:28px;padding:0 10px;border:0;border-radius:6px;background:var(--soft);color:var(--ink);font:inherit;font-size:.9em;cursor:default;
-      transition:background 83ms linear,opacity 167ms ${EASE_OUT},transform 167ms ${EASE_OUT}}
-    .actions button:hover{background:var(--line)}
-    .actions button:active{transform:scale(.97)}
-    .actions button.sent{background:var(--accent);color:var(--accent-ink)}
-    .actions button.gone{opacity:0;pointer-events:none}
-    .quick{display:flex;align-items:center;gap:6px;margin-top:8px}
+    .quick{display:flex;align-items:center;gap:10px;margin-top:8px}
     .quick input{flex:1;min-width:0;height:30px;padding:0 12px;border:1px solid var(--line-strong,var(--line));border-radius:15px;background:var(--bg);color:var(--ink);font:inherit;font-size:.9em;user-select:text;-webkit-user-select:text;cursor:text}
     .quick input::placeholder{color:var(--muted)}
     .quick input:focus{outline:none;border-color:var(--accent);background:var(--bg)}
@@ -74,6 +73,18 @@
     .quick .go:disabled{background:var(--soft);color:var(--muted)}
     .quick .go svg{width:14px;height:14px;fill:currentColor}
     .quick.sent input{opacity:.6}
+    .quick .gifbtn{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--muted);padding:0;cursor:default}
+    .quick .gifbtn:hover,.quick .gifbtn[aria-expanded=true]{background:var(--soft);color:var(--ink)}
+    .quick .gifbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}
+    .quick .go img,.quick .gifbtn img{width:34px;height:34px;object-fit:cover;border-radius:50%}
+    .quick .go{width:38px;height:38px}
+    .quick .gifbtn{width:38px;height:38px}
+    .gifs{display:grid;grid-template-rows:repeat(2,44px);grid-auto-flow:column;grid-auto-columns:44px;gap:6px;margin-top:8px;padding:2px 2px 6px;max-width:100%;overflow-x:auto;scrollbar-width:thin}
+    .gifs[hidden]{display:none}
+    .gifs button{flex:none;width:44px;height:44px;min-width:0;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--soft);cursor:default}
+    .gifs button:disabled{opacity:.5}
+    .gifs img{display:block;width:100%;height:100%;object-fit:cover}
+    .gifs button:focus-visible,.quick .gifbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     .close{position:absolute;top:-8px;right:-8px;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;
       background:var(--bg);color:var(--muted);padding:0;cursor:default;opacity:0;transform:scale(.8);transition:opacity 83ms linear,transform 167ms ${EASE_OUT}}
     .close svg{width:10px;height:10px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;fill:none}
@@ -96,7 +107,8 @@
 
     @media (forced-colors:active){
       .bubble,.bubble::after,.close,.miss{border-color:CanvasText}
-      .timer i,.actions button.sent{background:Highlight;forced-color-adjust:none}
+      .gifs button,.quick .gifbtn{border:1px solid CanvasText}
+      .timer i{background:Highlight;forced-color-adjust:none}
       .shadow{display:none}
     }`;
 
@@ -117,7 +129,17 @@
     return [...vis.querySelectorAll(".w")];
   }
 
-  async function show({ character, message, image, seconds, from, reply, fx, pos, sz }) {
+  // icon đứng yên (PNG), rê chuột hoặc focus thì chạy GIF cùng tên
+  function animateIcon(btn, img) {
+    const still = img.getAttribute("src") || "", gif = still.replace(/\.png$/, ".gif");
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const play = () => { if (!reduce.matches && gif !== still) img.src = gif; };
+    const stop = () => { img.src = still; };
+    btn.addEventListener("pointerenter", play); btn.addEventListener("pointerleave", stop);
+    btn.addEventListener("focus", play); btn.addEventListener("blur", stop);
+  }
+
+  async function show({ character, message, image, seconds, from, reply, fx, pos, sz, scenes, gifIcon, sendIcon }) {
     current?.close(true);
     const place = PLACE[pos] ? pos : "br";
     const top = place === "tr" || place === "tl", left = place === "bl" || place === "tl", center = place === "c";
@@ -155,7 +177,8 @@
     if (img) body.append(img);
     else body.append(Object.assign(document.createElement("div"), { className: "miss", textContent: `(thêm ảnh vào characters/${character}/)` }));
 
-    let timerAnim = null, closed = false;
+    let timerAnim = null, closed = false, hitTimer = null;
+    if (reply && window.__TAURI__) hitTimer = setInterval(() => { const q = stage.getBoundingClientRect(); chrome.runtime.sendMessage({ cmd: "overlay-hit", rect: { x: q.left, y: q.top, w: q.width, h: q.height } }); }, 100);
     const anims = [];
     const run = (el, frames, opts) => { const a = el.animate(frames, { fill: "both", ...opts }); anims.push(a); return a; };
 
@@ -163,6 +186,7 @@
     function close(immediate) {
       if (closed) return;
       closed = true;
+      clearInterval(hitTimer);
       window.removeEventListener("keydown", onKey, true);
       if (current?.host === host) current = null;
       if (immediate === true) { host.remove(); return; }
@@ -182,33 +206,39 @@
     window.__kublachClose = close;
 
     $(".close").addEventListener("click", (e) => { e.stopPropagation(); close(); });
-    charEl.addEventListener("click", () => close());
+    // kéo nhân vật + bong bóng quanh màn hình (trong app desktop kéo cả cửa sổ; trên trang web kéo khung hiện)
+    let dragMoved = false, dragging = false;
+    // đang kéo thì đồng hồ đếm ngược dừng; thả chuột thì chạy tiếp (trừ khi chuột vẫn đang ở trên nhân vật)
+    const beginDrag = () => { dragging = true; timerAnim?.pause(); };
+    const endDrag = () => { if (!dragging) return; dragging = false; if (!closed && !stage.matches(":hover")) timerAnim?.play(); };
+    addEventListener("pointerup", endDrag);
+    stage.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("button,input,textarea,select,a,form")) return;
+      dragMoved = false;
+      beginDrag();
+      const r = host.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      host.style.left = r.left + "px"; host.style.top = r.top + "px"; host.style.right = "auto"; host.style.bottom = "auto";
+      const move = (ev) => {
+        if (Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) > 4) dragMoved = true;
+        // giữ khung trong màn hình: không kéo ra ngoài mép
+        const maxX = Math.max(0, innerWidth - host.offsetWidth), maxY = Math.max(0, innerHeight - host.offsetHeight);
+        host.style.left = Math.min(maxX, Math.max(0, ev.clientX - dx)) + "px";
+        host.style.top = Math.min(maxY, Math.max(0, ev.clientY - dy)) + "px";
+      };
+      const up = () => { removeEventListener("pointermove", move); endDrag(); };
+      addEventListener("pointermove", move); addEventListener("pointerup", up, { once: true });
+    });
+    charEl.addEventListener("click", () => { if (!dragMoved) close(); });
 
     // ---------- trả lời nhanh (tin từ bạn bè) ----------
     if (reply) {
-      const bar2 = document.createElement("div");
-      bar2.className = "actions";
-      for (const r of REPLIES) {
-        const b = Object.assign(document.createElement("button"), { type: "button", textContent: r.label });
-        b.addEventListener("click", (e) => {
-          e.stopPropagation();
-          bar2.querySelectorAll("button").forEach((x) => { x.disabled = true; if (x !== b) x.classList.add("gone"); });
-          chrome.runtime.sendMessage({ cmd: "send", scene: r.scene, text: "", fx: "bounce" }, (res) => {
-            const ok = !!(res && res.ok);
-            b.textContent = ok ? "✓ Đã gửi" : "Chưa gửi được";
-            if (ok) b.classList.add("sent");
-            timerAnim?.pause();
-            setTimeout(close, 900);
-          });
-        });
-        bar2.append(b);
-      }
-      $(".timer").before(bar2);
-
       // ô nhập nhanh: gõ rồi Enter để gửi lời nhắn, không cần mở app
       const quick = document.createElement("form");
       quick.className = "quick";
-      quick.innerHTML = `<input type="text" maxlength="140" placeholder="Trả lời…" autocomplete="off" aria-label="Trả lời nhanh"><button class="go" type="submit" title="Gửi (Enter)" aria-label="Gửi" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 7.6 14 2.2c.5-.2 1 .3.8.8L9.4 14.5c-.2.5-.9.5-1.1 0L6.8 9.2 1.5 8.7c-.5-.1-.6-.9 0-1.1z"/></svg></button>`;
+      quick.innerHTML = `<input type="text" maxlength="140" placeholder="Trả lời…" autocomplete="off" aria-label="Trả lời nhanh"><button class="go" type="submit" title="Gửi (Enter)" aria-label="Gửi" disabled></button>`;
+      const goImg = Object.assign(document.createElement("img"), { src: sendIcon || "", alt: "", className: "ic", draggable: false });
+      quick.querySelector(".go").append(goImg);
+      animateIcon(quick.querySelector(".go"), goImg);
       const input = quick.querySelector("input"), go = quick.querySelector(".go");
       input.addEventListener("input", () => { go.disabled = !input.value.trim(); });
       // phím gõ không được lọt ra trang web phía sau (phím tắt của trang)
@@ -224,7 +254,42 @@
           else { input.disabled = false; go.disabled = false; input.placeholder = "Chưa gửi được, thử lại"; }
         });
       });
-      bar2.after(quick);
+      $(".timer").before(quick);
+
+      // chọn GIF để gửi ngay (lưới ảnh thu gọn, bấm nút GIF để mở)
+      if (scenes && scenes.length) {
+        const input = quick.querySelector("input"), go = quick.querySelector(".go");
+        const gifBtn = document.createElement("button");
+        gifBtn.type = "button"; gifBtn.className = "gifbtn"; gifBtn.title = "Gửi ảnh GIF"; gifBtn.setAttribute("aria-label", "Gửi ảnh GIF");
+        gifBtn.setAttribute("aria-expanded", "false");
+        const gifImg = Object.assign(document.createElement("img"), { src: gifIcon || "", alt: "", className: "ic", draggable: false });
+        gifBtn.append(gifImg);
+        animateIcon(gifBtn, gifImg);
+        const gifs = document.createElement("div");
+        gifs.className = "gifs"; gifs.hidden = true; gifs.setAttribute("role", "group"); gifs.setAttribute("aria-label", "Ảnh GIF");
+        for (const s of scenes) {
+          const b = document.createElement("button");
+          b.type = "button"; b.title = s.label; b.setAttribute("aria-label", s.label);
+          b.append(Object.assign(document.createElement("img"), { src: s.thumb, alt: "", draggable: false }));
+          b.addEventListener("click", (e) => {
+            e.stopPropagation();
+            gifs.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+            input.disabled = go.disabled = true;
+            chrome.runtime.sendMessage({ cmd: "send", scene: s.id, text: "", fx: "bounce" }, (res) => {
+              const ok = !!(res && res.ok);
+              if (ok) { input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
+              else { gifs.querySelectorAll("button").forEach((x) => { x.disabled = false; }); input.disabled = go.disabled = false; input.placeholder = "Chưa gửi được, thử lại"; }
+            });
+          });
+          gifs.append(b);
+        }
+        gifBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          gifs.hidden = !gifs.hidden; gifBtn.setAttribute("aria-expanded", String(!gifs.hidden));
+        });
+        input.before(gifBtn);
+        $(".timer").before(gifs);
+      }
     }
 
     (document.body || document.documentElement).appendChild(host);
@@ -292,7 +357,7 @@
       { duration: Math.max(3, seconds || 8) * 1000, delay: arrive, easing: "linear", fill: "both" });
     timerAnim.finished.then(() => close()).catch(() => {});
     stage.addEventListener("pointerenter", () => timerAnim.pause());
-    stage.addEventListener("pointerleave", () => { if (!closed) timerAnim.play(); });
+    stage.addEventListener("pointerleave", () => { if (!closed && !dragging) timerAnim.play(); });
     stage.addEventListener("focusin", () => timerAnim.pause());
   }
 

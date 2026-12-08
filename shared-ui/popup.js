@@ -333,6 +333,14 @@ async function init() {
     setTimeout(() => { b.disabled = false; b.textContent = "Hiện ngay"; }, 1200);
   };
 
+  $("simIn").onclick = async () => {
+    const b = $("simIn"), note = $("simMsg"); b.disabled = true;
+    const r = await send({ cmd: "simulate" });
+    b.disabled = false;
+    note.hidden = false; note.className = r?.ok ? "note" : "note err";
+    note.textContent = r?.ok ? "Đã có tin mới từ Bạn. Xem ở mục Nhắn tin. Nếu đang mở một trang web, nhân vật sẽ hiện trên đó." : "Không mô phỏng được. Thử lại sau.";
+  };
+
   // mở lại luôn giữ đúng mục lần trước (không tự nhảy sang mục khác); chỉ lần đầu chưa có mục nào được lưu
   // thì mở Kết nối nếu chưa thiết lập phòng, ngược lại mở Nhắc nhở. Tin mới chỉ hiện ở huy hiệu trên mục Nhắn tin.
   const last = localStorage.getItem("page");
@@ -354,3 +362,14 @@ async function init() {
   setInterval(() => { if (document.visibilityState === "visible") updateStatus(); }, 1000);
 }
 init();
+
+// icon nhân vật: đứng yên khi không rê chuột, chuyển thành GIF động khi rê chuột hoặc focus (tắt nếu người dùng bật giảm chuyển động)
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+document.querySelectorAll("img.ic").forEach((img) => {
+  const pic = img.getAttribute("src"), gif = pic.replace("/thumbs/", "/").replace(/\.png$/, ".gif");
+  const play = () => { if (!still.matches) img.src = gif; };
+  const stop = () => { img.src = pic; };
+  const btn = img.closest("button");
+  btn.addEventListener("pointerenter", play); btn.addEventListener("pointerleave", stop);
+  btn.addEventListener("focus", play); btn.addEventListener("blur", stop);
+});

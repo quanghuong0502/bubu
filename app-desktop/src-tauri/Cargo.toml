@@ -3,6 +3,11 @@ name = "bubu-desktop"
 version = "0.1.0"
 edition = "2021"
 
+# tên file chạy = tên hiển thị của app (Activity Monitor, Task Manager, BuDu.app/Contents/MacOS/BuDu, BuDu.exe)
+[[bin]]
+name = "BuDu"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

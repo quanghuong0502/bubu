@@ -20,7 +20,7 @@ export default {
     if (url.pathname !== "/ws") return new Response("Not found", { status: 404 });
     if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
 
-    // chỉ cho extension Chrome và app desktop Bubu (Origin tauri://localhost) kết nối; trang web thường bị chặn
+    // chỉ cho extension Chrome và app desktop BuDu (Origin tauri://localhost) kết nối; trang web thường bị chặn
     const origin = req.headers.get("Origin") || "";
     if (!origin.startsWith("chrome-extension://") && origin !== "tauri://localhost") return new Response("Forbidden", { status: 403 });
 
