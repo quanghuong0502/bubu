@@ -266,13 +266,6 @@ async function init() {
   $("schedOn").onchange = () => save({ sched_on: $("schedOn").checked });
   $("random").onchange = async () => { await save({ random: $("random").checked }, true); render(); };
   $("sound").onchange = () => save({ sound: $("sound").checked });
-  if (document.documentElement.dataset.shell === "desktop") {          // chỉ app desktop mới có "mở cùng máy"
-    send({ cmd: "autostart-get" }).then((r) => { $("autoStart").checked = !!(r && r.on); $("rowAuto").hidden = false; });
-    $("autoStart").onchange = async () => {
-      const r = await send({ cmd: "autostart-set", on: $("autoStart").checked });
-      $("autoStart").checked = !!(r && r.on);
-    };
-  }
   $("pSelf").onchange = () => save({ self: $("pSelf").value });
   $("pCall").onchange = () => save({ call: $("pCall").value });
   $("dnd").onchange = () => save({ dnd: $("dnd").checked });

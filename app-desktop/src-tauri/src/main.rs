@@ -697,16 +697,6 @@ async fn bg_message(app: AppHandle, msg: Value) -> Value {
         "clear-unread" => set_one(&app, "unread", json!(0)),
         "send" => return net::send(&app, &msg),
         "net-reconnect" => net::connect(&app),
-        "autostart-get" => {
-            use tauri_plugin_autostart::ManagerExt;
-            return json!({ "ok": true, "on": app.autolaunch().is_enabled().unwrap_or(false) });
-        }
-        "autostart-set" => {
-            use tauri_plugin_autostart::ManagerExt;
-            let want = msg["on"].as_bool().unwrap_or(false);
-            let r = if want { app.autolaunch().enable() } else { app.autolaunch().disable() };
-            return json!({ "ok": r.is_ok(), "on": app.autolaunch().is_enabled().unwrap_or(false) });
-        }
         _ => {}
     }
     json!({ "ok": true })
@@ -714,6 +704,8 @@ async fn bg_message(app: AppHandle, msg: Value) -> Value {
 
 fn main() {
     tauri::Builder::default()
+        // chỉ cho một tiến trình chạy: hai tiến trình cùng cid + cùng phòng sẽ nhận lại tin của chính nhau (lỗi trên Windows)
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_settings(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .invoke_handler(tauri::generate_handler![store_get, store_set, bg_message])
         .setup(|app| {
@@ -748,6 +740,10 @@ fn main() {
                 std::panic::set_hook(Box::new(move |info| dbg(&hp, &format!("PANIC: {info}"))));
             }
             dbg(&h, "app start");
+            {   // đã bỏ tính năng mở cùng máy: gỡ mục khởi động đã đăng ký ở các bản trước
+                use tauri_plugin_autostart::ManagerExt;
+                let _ = h.autolaunch().disable();
+            }
             spawn_writer(h.clone());
             build_tray(&h)?;
             if running(&h) {

@@ -103,6 +103,7 @@ export class Room {
     let got = false;
     for (const s of this.state.getWebSockets()) {
       if (s === ws) continue;
+      if (a.cid && (s.deserializeAttachment() || {}).cid === a.cid) continue;   // cùng máy (kết nối cũ/trùng) không nhận lại tin của chính mình
       try { s.send(out); } catch { continue; }
       got = true;
       const sc = (s.deserializeAttachment() || {}).cid;
