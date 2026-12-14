@@ -1,8 +1,15 @@
 name: Build BuDu
 
-# Chạy tay: tab Actions > Build BuDu > Run workflow. Không tự chạy khi push.
+# Phát hành: tăng "version" trong app-desktop/src-tauri/tauri.conf.json và Cargo.toml, merge vào main,
+# rồi tab Actions > Build BuDu > Run workflow (hoặc push tag v*). Workflow build, ký, và tạo GitHub Release
+# (installer + latest.json) để nút "Kiểm tra cập nhật" trong app tải được. Không tự chạy khi push nhánh.
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -11,13 +18,9 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            script: build:win
-            artifact: bubu-windows
-            path: app-desktop/src-tauri/target/release/bundle/nsis/*.exe
+            args: --bundles nsis
           - os: macos-latest
-            script: build:mac
-            artifact: bubu-macos
-            path: app-desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            args: --bundles app,dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -33,11 +36,15 @@ jobs:
       - name: Cài thư viện
         working-directory: app-desktop
         run: npm ci
-      - name: Build
-        working-directory: app-desktop
-        run: npm run ${{ matrix.script }}
-      - uses: actions/upload-artifact@v4
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.path }}
-          if-no-files-found: error
+          projectPath: app-desktop
+          tagName: v__VERSION__
+          releaseName: BuDu v__VERSION__
+          releaseDraft: false
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}
