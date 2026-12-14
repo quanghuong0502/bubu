@@ -15,7 +15,6 @@ if [[ ! "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 
 old="$cur"
-echo "Version hiện tại: $old -> mới: $new"
 if [[ "$old" == "$new" ]]; then echo "Trùng version cũ, không làm gì." >&2; exit 1; fi
 
 # chỉ thay dòng version đầu tiên của mỗi file (không đụng version của thư viện)
@@ -24,6 +23,4 @@ perl -0pi -e 's/^(version\s*=\s*")[^"]+(")/${1}'"$new"'${2}/m' Cargo.toml
 # Cargo.lock: chỉ gói bubu-desktop
 perl -0pi -e 's/(name = "bubu-desktop"\nversion = ")[^"]+(")/${1}'"$new"'${2}/' Cargo.lock
 
-grep -n '"version"' tauri.conf.json | head -1
-grep -n '^version' Cargo.toml | head -1
-echo "Xong. Tiếp theo: commit, merge vào main, chạy workflow Build BuDu."
+echo "$new"
