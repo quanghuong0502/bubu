@@ -87,6 +87,14 @@ pub fn connect(app: &AppHandle) {
         .spawn(move || run(app2, url, rx, gen));
 }
 
+// dừng hẳn kết nối (trước khi cài bản cập nhật): luồng mạng thấy gen đổi sẽ tự đóng socket và thoát
+pub fn shutdown(app: &AppHandle) {
+    let core = app.state::<Core>();
+    core.net.gen.fetch_add(1, Ordering::SeqCst);
+    core.net.up.store(false, Ordering::SeqCst);
+    *lk(&core.net.tx) = None;
+}
+
 fn open(url: &str) -> Result<tungstenite::WebSocket<MaybeTlsStream<std::net::TcpStream>>, String> {
     let mut req = url.into_client_request().map_err(|e| e.to_string())?;
     // máy chủ nhận diện app desktop qua Origin này (xem relay-server/worker.js)

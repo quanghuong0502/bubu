@@ -169,6 +169,37 @@ function closeOpts(restore) {
 }
 const optsOutside = (e) => { if (!$("optsPop").contains(e.target) && !$("optBtn").contains(e.target)) closeOpts(false); };
 const optsAway = () => closeOpts(false);
+// cập nhật: kiểm tra -> "Cài đặt" -> Rust tải, cài, mở lại app (xem update_install trong main.rs)
+function initUpdater() {
+  const btn = $("updBtn"), info = $("updInfo");
+  let cur = "", st = "idle";
+  $("updTitle").hidden = $("updGroup").hidden = false;
+  const show = (s, text, label, busy) => { st = s; info.textContent = text; btn.textContent = label; btn.disabled = !!busy; };
+  const mb = (n) => (n / 1048576).toFixed(1);
+  const idle = (text) => show("idle", text, "Kiểm tra cập nhật");
+  const check = async (quiet) => {
+    show("checking", "Đang kiểm tra…", "Kiểm tra cập nhật", true);
+    const r = await send({ cmd: "update-check" });
+    if (r?.cur) cur = r.cur;
+    if (!r?.ok) return idle(quiet ? `Bản ${cur}` : `Chưa kiểm tra được: ${String(r?.err || "không rõ lỗi").slice(0, 120)} (bản ${cur})`);
+    if (r.available) return show("ready", `Có bản ${r.version} (đang dùng ${cur})`, "Cài đặt và khởi động lại");
+    idle(`Bạn đang dùng bản mới nhất (${cur})`);
+  };
+  btn.onclick = async () => {
+    if (st === "idle") return check(false);
+    if (st !== "ready") return;
+    show("downloading", "Đang tải…", "Đang tải…", true);
+    const r = await send({ cmd: "update-install" });
+    if (!r?.ok) idle("Không bắt đầu cài được. Thử lại sau.");
+  };
+  window.__TAURI__.event.listen("update-progress", (e) => {
+    const p = e.payload || {};
+    if (p.err) return idle(`Cài đặt chưa xong: ${p.err}`);
+    if (p.installing) return show("installing", "Đang cài đặt… BuDu sẽ tự mở lại.", "Đang cài đặt…", true);
+    show("downloading", p.total ? `Đang tải ${Math.round((p.got / p.total) * 100)}% (${mb(p.got)}/${mb(p.total)} MB)` : `Đã tải ${mb(p.got)} MB`, "Đang tải…", true);
+  });
+  check(true);
+}
 async function sendNow() {
   const text = $("msgText").value.replace(/\s*\n\s*/g, " ").trim();
   const note = $("sendMsg");
@@ -269,6 +300,7 @@ async function init() {
   $("pSelf").onchange = () => save({ self: $("pSelf").value });
   $("pCall").onchange = () => save({ call: $("pCall").value });
   $("dnd").onchange = () => save({ dnd: $("dnd").checked });
+  if (document.documentElement.dataset.shell === "desktop") initUpdater();   // chỉ app desktop mới có cập nhật tự động
   $("fx").onchange = () => save({ fx: $("fx").value });
   $("sendPos").onchange = () => save({ send_pos: $("sendPos").value });
   $("sendSize").onchange = () => save({ send_size: $("sendSize").value });

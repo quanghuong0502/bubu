@@ -628,6 +628,72 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+// ---------- cập nhật tự động (tauri-plugin-updater, bản phát hành trên GitHub Releases) ----------
+async fn update_check(app: &AppHandle) -> Value {
+    use tauri_plugin_updater::UpdaterExt;
+    let cur = app.package_info().version.to_string();
+    let up = match app.updater() {
+        Ok(u) => u,
+        Err(e) => return json!({ "ok": false, "cur": cur, "err": e.to_string() }),
+    };
+    match up.check().await {
+        Ok(Some(u)) => json!({ "ok": true, "cur": cur, "available": true, "version": u.version, "notes": u.body }),
+        Ok(None) => json!({ "ok": true, "cur": cur, "available": false }),
+        Err(e) => json!({ "ok": false, "cur": cur, "err": e.to_string() }),
+    }
+}
+
+// tải + cài chạy ở luồng nền, báo tiến độ bằng sự kiện "update-progress"; không chặn luồng chính
+fn update_install(app: &AppHandle) -> Value {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return json!({ "ok": false, "err": "busy" });
+    }
+    let a = app.clone();
+    tauri::async_runtime::spawn(async move {
+        use tauri_plugin_updater::UpdaterExt;
+        let res: Result<(), String> = async {
+            let up = a.updater().map_err(|e| e.to_string())?;
+            let u = up.check().await.map_err(|e| e.to_string())?.ok_or("Đang là bản mới nhất")?;
+            let (mut got, mut last) = (0u64, 0u64);
+            let (a1, a2) = (a.clone(), a.clone());
+            u.download_and_install(
+                move |chunk, total| {
+                    got += chunk as u64;
+                    if got - last > 256 * 1024 || Some(got) == total {
+                        last = got;
+                        let _ = a1.emit("update-progress", json!({ "got": got, "total": total }));
+                    }
+                },
+                move || {
+                    // tải xong, sắp chạy installer: trên Windows installer cần ghi đè BuDu.exe nên dừng mạng + đóng overlay trước
+                    let _ = a2.emit("update-progress", json!({ "installing": true }));
+                    net::shutdown(&a2);
+                    for (label, w) in a2.webview_windows() {
+                        if label.starts_with("overlay") {
+                            let _ = w.destroy();
+                        }
+                    }
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())
+        }
+        .await;
+        match res {
+            Ok(()) => a.restart(), // Windows: installer đã tự thoát app; macOS: mở lại bản mới
+            Err(e) => {
+                dbg(&a, &format!("update error: {e}"));
+                let _ = a.emit("update-progress", json!({ "err": e }));
+                BUSY.store(false, Ordering::SeqCst);
+                net::connect(&a); // nếu đã lỡ dừng mạng thì nối lại
+            }
+        }
+    });
+    json!({ "ok": true })
+}
+
 // ---------- lệnh cho giao diện ----------
 #[tauri::command]
 async fn store_get(app: AppHandle, keys: Option<Vec<String>>) -> Value {
@@ -697,6 +763,8 @@ async fn bg_message(app: AppHandle, msg: Value) -> Value {
         "clear-unread" => set_one(&app, "unread", json!(0)),
         "send" => return net::send(&app, &msg),
         "net-reconnect" => net::connect(&app),
+        "update-check" => return update_check(&app).await,
+        "update-install" => return update_install(&app),
         _ => {}
     }
     json!({ "ok": true })
@@ -706,6 +774,7 @@ fn main() {
     tauri::Builder::default()
         // chỉ cho một tiến trình chạy: hai tiến trình cùng cid + cùng phòng sẽ nhận lại tin của chính nhau (lỗi trên Windows)
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_settings(app)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .invoke_handler(tauri::generate_handler![store_get, store_set, bg_message])
         .setup(|app| {
