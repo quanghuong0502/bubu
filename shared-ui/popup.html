@@ -28,6 +28,9 @@
     <button role="tab" data-tab="conn" aria-selected="false" title="Kết nối (⌘/Ctrl+5)">
       <img class="ic" src="characters/Bubu/icons/hug.png" alt="">
       <span>Kết nối</span></button>
+    <button role="tab" data-tab="settings" id="navSettings" aria-selected="false" title="Cài đặt (⌘/Ctrl+6)" hidden>
+      <img class="ic" src="characters/Bubu/icons/dance.png" alt="">
+      <span>Cài đặt</span></button>
   </nav>
 </aside>
 
@@ -48,13 +51,13 @@
     </div>
 
     <div class="group" hidden>
-      <div class="row"><div class="label">Thử tin nhắn tới<small>Mô phỏng một tin từ bạn bè, chạy như tin thật</small><p class="note" id="simMsg" hidden></p></div>
+      <div class="row"><div class="label">Thử tin nhắn tới<small>Giả lập tin từ bạn bè</small><p class="note" id="simMsg" hidden></p></div>
         <button class="btn" id="simIn" type="button">Mô phỏng</button></div>
     </div>
 
     <h2 class="group-title">Chu kỳ</h2>
     <div class="group">
-      <div class="row"><div class="label">Nhắc định kỳ<small>Hiện nhân vật sau mỗi khoảng thời gian bên dưới</small></div>
+      <div class="row"><div class="label">Nhắc định kỳ<small>Hiện nhân vật theo chu kỳ</small></div>
         <label class="switch"><input type="checkbox" id="run" aria-label="Bật nhắc định kỳ"><span class="track"></span></label></div>
       <div class="row"><div class="label">Nhắc mỗi</div>
         <div class="ctl"><div class="stepper"><button type="button" data-step="-5" data-for="interval" aria-label="Giảm">−</button><input type="number" id="interval" min="1" max="240" aria-label="Số phút"><button type="button" data-step="5" data-for="interval" aria-label="Tăng">+</button></div><span class="unit">phút</span></div></div>
@@ -84,19 +87,14 @@
 
     <h2 class="group-title">Xưng hô</h2>
     <div class="group">
-      <div class="row"><div class="label">Bubu xưng là<small>Cách nhân vật tự gọi mình trong lời nhắn</small></div>
+      <div class="row"><div class="label">Bubu xưng là<small>Cách Bubu tự gọi mình</small></div>
         <span class="select"><select id="pSelf" aria-label="Bubu xưng là"></select></span></div>
-      <div class="row"><div class="label">Bubu gọi bạn là<small>Cách nhân vật gọi bạn</small></div>
+      <div class="row"><div class="label">Bubu gọi bạn là<small>Cách Bubu gọi bạn</small></div>
         <span class="select"><select id="pCall" aria-label="Bubu gọi bạn là"></select></span></div>
-      <div class="row"><div class="label">Xem thử<small>Lời nhắn sẽ như thế này</small></div>
+      <div class="row"><div class="label">Xem thử<small>Lời nhắn mẫu</small></div>
         <span class="selectable" id="pPrev" aria-live="polite"></span></div>
     </div>
 
-    <h2 class="group-title" id="updTitle" hidden>Cập nhật</h2>
-    <div class="group" id="updGroup" hidden>
-      <div class="row"><div class="label">Phiên bản<small id="updInfo" aria-live="polite"></small></div>
-        <button class="btn" id="updBtn" type="button">Kiểm tra cập nhật</button></div>
-    </div>
   </section>
 
   <!-- ===== Lịch nhắc ===== -->
@@ -108,7 +106,7 @@
     <p class="page-desc">Nhân vật hiện lên đúng giờ đã đặt. Mở máy trễ quá 20 phút thì bỏ qua mốc đó.</p>
 
     <div class="group">
-      <div class="row"><div class="label">Nhắc theo lịch<small>Bật để nhân vật hiện đúng giờ ở các mốc bên dưới</small></div>
+      <div class="row"><div class="label">Nhắc theo lịch<small>Hiện đúng giờ ở các mốc</small></div>
         <label class="switch"><input type="checkbox" id="schedOn" aria-label="Bật nhắc theo lịch"><span class="track"></span></label></div>
     </div>
 
@@ -141,9 +139,12 @@
           <input class="text" id="edName" maxlength="32" aria-label="Tên ảnh">
           <span class="tag" id="edKind"></span>
         </div>
-        <div class="row flat"><div class="label">Dùng ảnh này<small>Hiện trong nhắc nhở và dải sticker gửi bạn bè</small></div>
+        <div class="row flat"><div class="label">Dùng ảnh này<small>Hiện trong nhắc nhở và sticker</small></div>
           <label class="switch"><input type="checkbox" id="edOn" aria-label="Dùng ảnh này"><span class="track"></span></label></div>
-        <label class="field"><span class="label">Lời nhắn<small>Mỗi dòng một câu, Bubu chọn ngẫu nhiên. Bỏ trống thì Bubu dùng các câu nhắc có sẵn.</small></span>
+        <div class="row flat"><div class="label">Âm thanh<small>Phát khi gửi hoặc nhận tin</small></div>
+          <span class="snd"><span class="select"><select id="edSound" aria-label="Âm thanh của ảnh này"></select></span>
+            <button class="btn accent icon" id="edSoundPlay" type="button" title="Nghe thử" aria-label="Nghe thử âm thanh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.5.5 0 0 0 .76.43l7.8-4.8a.5.5 0 0 0 0-.86l-7.8-4.8A.5.5 0 0 0 5 3.2z" fill="currentColor"/></svg></button></span></div>
+        <label class="field"><span class="label">Lời nhắn<small>Mỗi dòng một câu, chọn ngẫu nhiên</small></span>
           <textarea class="text" id="edTexts" rows="4" spellcheck="false"></textarea></label>
         <div class="editor-actions">
           <button class="btn" id="edPreview" type="button" title="Hiện thử trên trang web đang mở">Xem thử</button>
@@ -196,6 +197,7 @@
           <label>Kích cỡ<span class="select"><select id="sendSize">
             <option value="">Theo máy họ</option><option value="s">Nhỏ</option><option value="m">Vừa</option><option value="l">Lớn</option>
           </select></span></label>
+          <label>Âm thanh<span class="select"><select id="sendSound"></select></span></label>
         </div>
     </div>
   </section>
@@ -224,6 +226,16 @@
     <div class="group">
       <div class="row stack"><div class="label">Máy chủ<small>Địa chỉ relay-server</small></div>
         <input class="text wide" id="server" placeholder="https://bubu-relay.love-bubu.workers.dev" autocomplete="off" spellcheck="false" aria-label="Máy chủ"></div>
+    </div>
+  </section>
+  <!-- ===== Cài đặt (chỉ app desktop) ===== -->
+  <section id="tab-settings" class="page" role="tabpanel" hidden>
+    <h1 class="page-title">Cài đặt</h1>
+    <h2 class="group-title">Cập nhật</h2>
+    <div class="group">
+      <div class="row"><div class="label"><span>Phiên bản <span id="updVer"></span></span><small id="updInfo" aria-live="polite"></small>
+          <div class="prog" id="updProg" role="progressbar" aria-label="Tiến độ cập nhật" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div></div>
+        <button class="btn accent" id="updBtn" type="button">Kiểm tra cập nhật</button></div>
     </div>
   </section>
 </main>

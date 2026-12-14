@@ -232,11 +232,21 @@ struct Msg {
     fx: String,
     pos: String,
     sz: String,
+    snd: String,
     ts: i64,
 }
 
 fn pick<'a>(v: &'a Value, allowed: &[&str]) -> String {
     v.as_str().filter(|s| allowed.contains(s)).unwrap_or("").to_string()
+}
+
+// tên file âm thanh người gửi chọn (nằm trong thư mục audio/): chỉ nhận tên thuần, đuôi wav/mp3/ogg
+fn snd_name(v: &Value) -> String {
+    let s = v.as_str().unwrap_or("");
+    let l = s.to_lowercase();
+    let ok = !s.is_empty() && s.chars().count() <= 80 && !s.contains(['/', '\\']) && !s.chars().any(|c| c.is_control())
+        && (l.ends_with(".wav") || l.ends_with(".mp3") || l.ends_with(".ogg"));
+    if ok { s.to_string() } else { String::new() }
 }
 
 fn clean(d: &Value) -> Option<Msg> {
@@ -255,6 +265,7 @@ fn clean(d: &Value) -> Option<Msg> {
         fx: pick(&d["fx"], &["up", "run", "bounce", "wiggle", "random"]),
         pos: pick(&d["pos"], &["br", "bl", "tr", "tl", "c"]),
         sz: pick(&d["sz"], &["s", "m", "l"]),
+        snd: snd_name(&d["snd"]),
         ts: d["ts"].as_i64().unwrap_or_else(now_ms),
     })
 }
@@ -278,7 +289,7 @@ fn show_friend(app: &AppHandle, m: &Msg) {
     if cfg(app)["dnd"].as_bool().unwrap_or(false) {
         return; // vẫn lưu tin, chỉ không hiện lên màn hình
     }
-    show(app, json!({ "scene": m.scene, "text": m.text, "from": m.from, "fx": m.fx, "pos": m.pos, "sz": m.sz, "friend": true }));
+    show(app, json!({ "scene": m.scene, "text": m.text, "from": m.from, "fx": m.fx, "pos": m.pos, "sz": m.sz, "snd": m.snd, "friend": true }));
 }
 
 pub fn on_message(app: &AppHandle, data: &str) {
@@ -326,11 +337,12 @@ pub fn send(app: &AppHandle, msg: &Value) -> Value {
         "fx": pick(&msg["fx"], &["up", "run", "bounce", "wiggle", "random"]),
         "pos": pick(&msg["pos"], &["br", "bl", "tr", "tl", "c"]),
         "sz": pick(&msg["sz"], &["s", "m", "l"]),
+        "snd": snd_name(&msg["snd"]),
     });
     let sent = lk(&core.net.tx).as_ref().map(|t| t.send(payload.to_string()).is_ok()).unwrap_or(false);
     if !sent {
         return json!({ "ok": false });
     }
-    add_chat(app, true, &Msg { scene, text, from: nick.chars().take(20).collect(), fx: String::new(), pos: String::new(), sz: String::new(), ts: now_ms() });
+    add_chat(app, true, &Msg { scene, text, from: nick.chars().take(20).collect(), fx: String::new(), pos: String::new(), sz: String::new(), snd: String::new(), ts: now_ms() });
     json!({ "ok": true })
 }

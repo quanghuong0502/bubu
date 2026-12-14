@@ -139,7 +139,9 @@ if (window.__TAURI__ && window.chrome?.runtime) {
     btn.addEventListener("focus", play); btn.addEventListener("blur", stop);
   }
 
-  async function show({ character, message, image, seconds, from, reply, fx, pos, sz, scenes, gifIcon, sendIcon }) {
+  // App desktop: cửa sổ overlay tự phát âm khi gửi (extension thì background phát). Không có đường dẫn = đang tắt âm thanh.
+  const playSent = (rel) => { if (rel && window.__TAURI__) try { new Audio(new URL(rel, location.href).href).play().catch(() => {}); } catch (e) { /* bỏ qua */ } };
+  async function show({ character, message, image, seconds, from, reply, fx, pos, sz, scenes, gifIcon, sendIcon, sendSound }) {
     current?.close(true);
     const place = PLACE[pos] ? pos : "br";
     const top = place === "tr" || place === "tl", left = place === "bl" || place === "tl", center = place === "c";
@@ -250,7 +252,7 @@ if (window.__TAURI__ && window.chrome?.runtime) {
         input.disabled = go.disabled = true;
         chrome.runtime.sendMessage({ cmd: "send", scene: "", text, fx: "bounce" }, (res) => {
           const ok = !!(res && res.ok);
-          if (ok) { input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
+          if (ok) { playSent(sendSound); input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
           else { input.disabled = false; go.disabled = false; input.placeholder = "Chưa gửi được, thử lại"; }
         });
       });
@@ -277,7 +279,7 @@ if (window.__TAURI__ && window.chrome?.runtime) {
             input.disabled = go.disabled = true;
             chrome.runtime.sendMessage({ cmd: "send", scene: s.id, text: "", fx: "bounce" }, (res) => {
               const ok = !!(res && res.ok);
-              if (ok) { input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
+              if (ok) { playSent(s.sound || sendSound); input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
               else { gifs.querySelectorAll("button").forEach((x) => { x.disabled = false; }); input.disabled = go.disabled = false; input.placeholder = "Chưa gửi được, thử lại"; }
             });
           });

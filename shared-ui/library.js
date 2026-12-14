@@ -43,6 +43,19 @@ const LIB = (() => {
     if (!_chars) _chars = await (await fetch(chrome.runtime.getURL("characters.json"))).json();
     return _chars;
   }
+  // Danh sách âm thanh dùng chung: audio/sounds.json do build_characters.py sinh từ thư mục audio/
+  let _sounds;
+  async function soundList() {
+    if (!_sounds) {
+      try {
+        const r = await (await fetch(chrome.runtime.getURL("audio/sounds.json"), { cache: "no-store" })).json();
+        _sounds = (Array.isArray(r) ? r : []).filter((x) => x && typeof x.file === "string" && x.file && !/[\\/]/.test(x.file))
+          .map((x) => ({ file: x.file, label: String(x.label || x.file) }));
+      } catch (e) { _sounds = []; }
+    }
+    return _sounds;
+  }
+  const soundPath = (file) => `audio/${encodeURIComponent(file)}`;
   async function getMeta() {
     const { library } = await chrome.storage.local.get("library");
     return { scenes: {}, schedule: null, ...(library || {}) };
@@ -62,23 +75,26 @@ const LIB = (() => {
     const lang = ch.langs.includes("vi") ? "vi" : ch.langs[0] || "";
     const meta = await getMeta();
     const pr = await pronouns();
+    const sounds = await soundList();
     const ov = meta.scenes || {};
     const scenes = [];
     for (const sc of ch.scenes) {
       const id = stem(sc.image).toLowerCase(), o = ov[id] || {};
+      const soundFile = o.sound && sounds.some((x) => x.file === o.sound) ? o.sound : "";   // âm thanh riêng của GIF này ("" = mặc định)
       const defLabel = ((ch.labels || {})[lang] || {})[id] || id;
       const def = [(lang && sc.texts[lang]) || sc.texts[""]].filter(Boolean).map((t) => pron(t, pr));
       scenes.push({
         id, label: o.label || defLabel, defLabel, hidden: !!o.hidden,
-        texts: o.texts || def, defTexts: def, edited: !!(o.texts || o.label),
+        texts: o.texts || def, defTexts: def, edited: !!(o.texts || o.label || o.sound),
         url: chrome.runtime.getURL(`characters/${name}/${sc.image}`),
         thumb: chrome.runtime.getURL(`characters/${name}/${sc.thumb || sc.image}`),   // ảnh tĩnh nhỏ cho lưới; thiếu thì dùng GIF
-        sound: sc.sound ? `characters/${name}/${sc.sound}` : null,
+        soundFile,
+        sound: soundFile ? soundPath(soundFile) : sc.sound ? `characters/${name}/${sc.sound}` : null,   // null -> dùng defaultSound
       });
     }
     const defMessages = ((lang && ch.messages[lang]) || ch.messages[""] || FALLBACK_MESSAGES).map((t) => pron(t, pr));
     return {
-      character: name, scenes, messages: defMessages, schedule: meta.schedule || clone(DEFAULT_SCHEDULE),
+      character: name, scenes, sounds, messages: defMessages, schedule: meta.schedule || clone(DEFAULT_SCHEDULE),
       scheduleEdited: !!meta.schedule, defaultSound: ch.defaultSound ? `characters/${name}/${ch.defaultSound}` : null,
     };
   }
@@ -104,6 +120,7 @@ const LIB = (() => {
       const l = patch.label ? String(patch.label).trim().slice(0, 32) : "";
       cur.label = !l || l === (sc ? sc.defLabel : id) ? undefined : l;
     }
+    if ("sound" in patch) cur.sound = patch.sound ? String(patch.sound).slice(0, 120) : undefined;
     Object.keys(cur).forEach((k) => cur[k] === undefined && delete cur[k]);
     if (Object.keys(cur).length) m.scenes[id] = cur; else delete m.scenes[id];
     });
@@ -126,5 +143,13 @@ const LIB = (() => {
     return { days, slots };
   }
 
-  return { SELF, CALL, MAX_TEXT, GRACE_MIN, DEFAULT_SCHEDULE, stem, catalog, pickText, setScene, resetScene, setSchedule };
+  // Phát âm thanh của một GIF (hoặc âm mặc định) ngay trong trang hiện tại
+  let _audio;
+  function play(cat, scene) {
+    const rel = (scene && scene.sound) || cat.defaultSound;
+    if (!rel) return;
+    try { _audio && _audio.pause(); _audio = new Audio(chrome.runtime.getURL(rel)); _audio.play().catch(() => {}); } catch (e) { /* bỏ qua */ }
+  }
+
+  return { play, soundPath, SELF, CALL, MAX_TEXT, GRACE_MIN, DEFAULT_SCHEDULE, stem, catalog, pickText, setScene, resetScene, setSchedule };
 })();

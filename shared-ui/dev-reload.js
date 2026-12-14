@@ -3,7 +3,7 @@
 (() => {
   const FILES = [
     "manifest.json", "background.js", "dev-reload.js", "content.js", "library.js", "manage.js",
-    "desktop-shim.js", "overlay.html", "popup.html", "popup.css", "popup.js", "offscreen.html", "offscreen.js", "characters.json",
+    "desktop-shim.js", "overlay.html", "popup.html", "popup.css", "popup.js", "offscreen.html", "offscreen.js", "characters.json", "audio/sounds.json",
   ];
   const UI = "popup.html";
   let last = null, busy = false;

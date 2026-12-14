@@ -9,6 +9,7 @@ const CID_RE = /^[a-z0-9]{8,32}$/;       // mã định danh máy (ngẫu nhiên
 const SCENE_RE = /^[a-z0-9_-]{1,32}$/i;
 const FX = new Set(["up", "run", "bounce", "wiggle", "random"]);   // kiểu xuất hiện được phép
 const POS = new Set(["br", "bl", "tr", "tl", "c"]);   // vị trí: 4 góc + giữa màn hình
+const SND_RE = /^[^\/\\\u0000-\u001f]{1,80}\.(wav|mp3|ogg)$/i;   // tên file âm thanh trong thư mục audio/ của app
 const SZ = new Set(["s", "m", "l"]);                  // kích cỡ
 const MAX_LOG = 20;
 const TTL = 24 * 3600 * 1000;            // 24 giờ
@@ -90,6 +91,7 @@ export class Room {
     const fx = FX.has(m.fx) ? m.fx : "";
     const pos = POS.has(m.pos) ? m.pos : "";
     const sz = SZ.has(m.sz) ? m.sz : "";
+    const snd = typeof m.snd === "string" && SND_RE.test(m.snd) ? m.snd : "";
 
     const a = ws.deserializeAttachment() || {};
     const now = Date.now();
@@ -99,7 +101,7 @@ export class Room {
     const from = typeof m.from === "string" ? m.from.slice(0, 20) : "";
     const d = await this.load();
     const seq = ++d.seq;
-    const out = JSON.stringify({ t: "signal", seq, ts: now, scene, text, from, fx, pos, sz });
+    const out = JSON.stringify({ t: "signal", seq, ts: now, scene, text, from, fx, pos, sz, snd });
     let got = false;
     for (const s of this.state.getWebSockets()) {
       if (s === ws) continue;
@@ -110,7 +112,7 @@ export class Room {
       if (sc) d.seen[sc] = seq;                      // người đang online đã nhận
     }
     if (a.cid) {
-      d.log.push({ seq, ts: now, cid: a.cid, scene, text, from, fx, pos, sz, got });
+      d.log.push({ seq, ts: now, cid: a.cid, scene, text, from, fx, pos, sz, snd, got });
       d.log = d.log.slice(-MAX_LOG);
       d.seen[a.cid] = seq;
     }

@@ -116,6 +116,10 @@ h1,h2{margin:0}
   font-weight:500;white-space:nowrap;box-shadow:0 1px 0 rgba(0,0,0,.04)}
 .btn:hover{background:var(--card-2)}
 .btn:active{background:var(--press)}
+.btn.icon{width:var(--ctl-h);padding:0;display:inline-grid;place-items:center}
+.btn.icon svg{width:12px;height:12px}
+.snd{display:flex;align-items:center;gap:8px;flex:none}
+.snd .select{width:170px}
 .btn.accent{background:var(--accent);border-color:transparent;color:var(--accent-ink);font-weight:600}
 .btn.accent:hover{filter:brightness(1.05)}
 .btn.accent:active{filter:brightness(.95)}
@@ -512,3 +516,12 @@ input[type=time]::-webkit-calendar-picker-indicator{opacity:.6}
 .composer .icon-btn{width:32px;height:32px}
 .composer{padding-right:18px}
 .composer .msgin{margin:0 8px}
+
+/* ---------- thanh tiến độ cập nhật ---------- */
+.prog{width:min(320px,100%);height:6px;margin-top:8px;border-radius:3px;background:var(--track);overflow:hidden;position:relative}
+.prog[hidden]{display:none}
+.prog i{position:absolute;inset:0 auto 0 0;width:var(--p,0%);border-radius:inherit;background:var(--accent);transition:width var(--dur) var(--ease)}
+.prog.ind i{width:38%;animation:prog-ind 1.3s var(--ease) infinite}
+@keyframes prog-ind{0%{left:-40%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){.prog i{transition:none}.prog.ind i{animation:none;left:31%}}
+@media (forced-colors:active){.prog{border:1px solid CanvasText;background:Canvas}.prog i{background:Highlight;forced-color-adjust:none}}

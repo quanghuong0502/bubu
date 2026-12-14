@@ -32,6 +32,11 @@
     setIfIdle($("edName"), sc.label);
     $("edKind").textContent = sc.edited ? "Đã chỉnh sửa" : "Mặc định";
     $("edOn").checked = !sc.hidden;
+    const snd = $("edSound");
+    snd.replaceChildren(mk("option", { value: "" }, "Mặc định"), ...cat.sounds.map((x) => mk("option", { value: x.file }, x.label)));
+    snd.value = sc.soundFile;
+    snd.disabled = !cat.sounds.length;
+    snd.title = cat.sounds.length ? "" : "Chưa có file nào trong thư mục audio";
     setIfIdle($("edTexts"), sc.texts.join("\n"));
     $("edReset").hidden = !sc.edited;
   }
@@ -40,6 +45,13 @@
     $("edName").addEventListener("change", () => LIB.setScene(selected, { label: $("edName").value }));
     $("edName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("edName").blur(); });
     $("edOn").onchange = () => LIB.setScene(selected, { hidden: !$("edOn").checked || undefined });
+    $("edSound").onchange = async () => {
+      const id = selected;
+      await LIB.setScene(id, { sound: $("edSound").value || undefined });
+      cat = await LIB.catalog();
+      LIB.play(cat, cat.scenes.find((x) => x.id === id));      // nghe thử ngay khi chọn
+    };
+    $("edSoundPlay").onclick = () => LIB.play(cat, cat.scenes.find((x) => x.id === selected));
     $("edTexts").addEventListener("input", () => {
       const id = selected;
       debounce("edTexts", () => LIB.setScene(id, { texts: linesOf($("edTexts")) }), 500);

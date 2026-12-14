@@ -1,6 +1,6 @@
 [package]
 name = "bubu-desktop"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 
 # tên file chạy = tên hiển thị của app (Activity Monitor, Task Manager, BuDu.app/Contents/MacOS/BuDu, BuDu.exe)

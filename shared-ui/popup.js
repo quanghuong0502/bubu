@@ -1,7 +1,7 @@
 const DEFAULT_SERVER = "https://bubu-relay.love-bubu.workers.dev";
 const DEFAULTS = { character: "Bubu", interval: 60, show_secs: 5, sound: true, language: null, random: false,
   interval_max: 120, sched_on: true, server: DEFAULT_SERVER, room: "", nick: "", dnd: false, fx: "up",
-  pos: "br", size: "m", send_pos: "", send_size: "", self: "anh", call: "bé" };
+  pos: "br", size: "m", send_pos: "", send_size: "", send_sound: "", self: "anh", call: "bé" };
 const ROOM_RE = /^[a-z0-9-]{8,48}$/;
 const $ = (id) => document.getElementById(id);
 const send = (m) => chrome.runtime.sendMessage(m);
@@ -173,39 +173,58 @@ const optsAway = () => closeOpts(false);
 function initUpdater() {
   const btn = $("updBtn"), info = $("updInfo");
   let cur = "", st = "idle";
-  $("updTitle").hidden = $("updGroup").hidden = false;
-  const show = (s, text, label, busy) => { st = s; info.textContent = text; btn.textContent = label; btn.disabled = !!busy; };
-  const mb = (n) => (n / 1048576).toFixed(1);
+  $("navSettings").hidden = false;                       // tab "Cài đặt" chỉ có trong app desktop
+  const prog = $("updProg");
+  // pct: số 0-100 = thanh đầy theo %, null = thanh chạy qua lại (chưa biết dung lượng), undefined = ẩn thanh
+  const show = (s, text, label, busy, pct) => {
+    st = s; info.textContent = text; btn.textContent = label; btn.disabled = !!busy;
+    prog.hidden = pct === undefined;
+    prog.classList.toggle("ind", pct === null);
+    if (typeof pct === "number") { prog.style.setProperty("--p", pct + "%"); prog.setAttribute("aria-valuenow", pct); }
+    else prog.removeAttribute("aria-valuenow");
+  };
   const idle = (text) => show("idle", text, "Kiểm tra cập nhật");
   const check = async (quiet) => {
     show("checking", "Đang kiểm tra…", "Kiểm tra cập nhật", true);
     const r = await send({ cmd: "update-check" });
-    if (r?.cur) cur = r.cur;
-    if (!r?.ok) return idle(quiet ? `Bản ${cur}` : `Chưa kiểm tra được: ${String(r?.err || "không rõ lỗi").slice(0, 120)} (bản ${cur})`);
-    if (r.available) return show("ready", `Có bản ${r.version} (đang dùng ${cur})`, "Cài đặt và khởi động lại");
-    idle(`Bạn đang dùng bản mới nhất (${cur})`);
+    if (r?.cur) { cur = r.cur; $("updVer").textContent = cur; }
+    if (r && !r.ok) console.warn("update:", r.err);     // chi tiết kỹ thuật chỉ ghi vào console, không hiện cho người dùng
+    if (!r?.ok) return idle(quiet ? "" : "Lỗi: không kiểm tra được cập nhật. Hãy thử lại sau.");
+    if (r.available) return show("ready", `Có bản mới ${r.version}`, "Cập nhật ngay");
+    idle("Bạn đang dùng bản mới nhất.");
   };
   btn.onclick = async () => {
     if (st === "idle") return check(false);
     if (st !== "ready") return;
-    show("downloading", "Đang tải…", "Đang tải…", true);
+    show("downloading", "Đang tải…", "Đang tải…", true, null);
     const r = await send({ cmd: "update-install" });
-    if (!r?.ok) idle("Không bắt đầu cài được. Thử lại sau.");
+    if (!r?.ok) idle("Chưa cập nhật được, hãy thử lại.");
   };
   window.__TAURI__.event.listen("update-progress", (e) => {
     const p = e.payload || {};
-    if (p.err) return idle(`Cài đặt chưa xong: ${p.err}`);
-    if (p.installing) return show("installing", "Đang cài đặt… BuDu sẽ tự mở lại.", "Đang cài đặt…", true);
-    show("downloading", p.total ? `Đang tải ${Math.round((p.got / p.total) * 100)}% (${mb(p.got)}/${mb(p.total)} MB)` : `Đã tải ${mb(p.got)} MB`, "Đang tải…", true);
+    if (p.err) { console.warn("update:", p.err); return idle("Chưa cập nhật được, hãy thử lại."); }
+    if (p.installing) return show("installing", "Đang cài, BuDu sẽ tự mở lại…", "Đang cài…", true, null);
+    const pct = p.total ? Math.min(100, Math.round((p.got / p.total) * 100)) : null;
+    show("downloading", pct === null ? "Đang tải…" : `Đang tải ${pct}%`, "Đang tải…", true, pct);
   });
   check(true);
+}
+// Âm thanh khi gửi: "Theo ảnh" (rỗng) = dùng âm của GIF đi kèm; chọn file = người nhận cũng nghe âm đó
+function fillSendSound() {
+  const el = $("sendSound"), files = cat.sounds.map((x) => x.file), key = files.join("|");
+  if (el.dataset.key !== key) {
+    el.replaceChildren(mk("option", { value: "" }, "Theo ảnh"), ...cat.sounds.map((x) => mk("option", { value: x.file }, x.label)));
+    el.dataset.key = key;
+  }
+  el.value = files.includes(cfg.send_sound) ? cfg.send_sound : "";
 }
 async function sendNow() {
   const text = $("msgText").value.replace(/\s*\n\s*/g, " ").trim();
   const note = $("sendMsg");
   if (!text && !picked) { focusInput(); return; }
-  const r = await send({ cmd: "send", scene: picked, text, fx: cfg.fx, pos: cfg.send_pos, sz: cfg.send_size });
+  const r = await send({ cmd: "send", scene: picked, text, fx: cfg.fx, pos: cfg.send_pos, sz: cfg.send_size, snd: cfg.send_sound || "" });
   if (r?.ok) {
+    if (cfg.sound && document.documentElement.dataset.shell === "desktop") LIB.play(cat, cfg.send_sound && cat.sounds.some((x) => x.file === cfg.send_sound) ? { sound: LIB.soundPath(cfg.send_sound) } : cat.scenes.find((x) => x.id === picked));   // extension: background phát
     $("msgText").value = ""; picked = ""; note.hidden = true; renderStrip(); updateCount();
   } else {
     note.hidden = false; note.className = "note err";
@@ -218,15 +237,16 @@ function render() {
   setIfIdle($("show"), cfg.show_secs);
   $("random").checked = cfg.random;
   $("sound").checked = cfg.sound;
+  $("randHint").textContent = cfg.random ? `${Math.min(cfg.interval, cfg.interval_max)}–${Math.max(cfg.interval, cfg.interval_max)} phút` : "Bất ngờ";
   fillPron();
   $("rangeField").hidden = !cfg.random;
-  $("randHint").textContent = cfg.random ? `${Math.min(cfg.interval, cfg.interval_max)}–${Math.max(cfg.interval, cfg.interval_max)} phút` : "Bất ngờ";
   $("run").checked = !!state.running;
   $("schedOn").checked = cfg.sched_on !== false;
   setIfIdle($("room"), cfg.room); setIfIdle($("nick"), cfg.nick); setIfIdle($("server"), cfg.server);
   $("dnd").checked = cfg.dnd;
   $("fx").value = cfg.fx || "up";
   $("sendPos").value = cfg.send_pos || ""; $("sendSize").value = cfg.send_size || "";
+  fillSendSound();
   document.querySelectorAll("#posPick button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pos === (cfg.pos || "br")));
   document.querySelectorAll("#sizePick button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === (cfg.size || "m")));
   updateStatus(); renderNet(); renderStrip(); renderChat();
@@ -271,7 +291,7 @@ async function init() {
   $("netRetry").onclick = () => send({ cmd: "net-reconnect" });
   $("optsPop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeOpts(true); } });
 
-  const PAGES = ["remind", "sched", "lib", "friend", "conn"];
+  const PAGES = ["remind", "sched", "lib", "friend", "conn", "settings"];
   const navBtns = [...document.querySelectorAll(".nav button")];
   const go = (name) => {
     navBtns.forEach((x) => x.setAttribute("aria-selected", x.dataset.tab === name));
@@ -283,12 +303,12 @@ async function init() {
   };
   navBtns.forEach((b) => b.onclick = () => go(b.dataset.tab));
   document.addEventListener("goto", (e) => go(e.detail));
-  // phím tắt kiểu app desktop: ⌘/Ctrl + 1..3 chuyển mục, ⌘/Ctrl + , mở Kết nối
+  // phím tắt kiểu app desktop: ⌘/Ctrl + 1..6 chuyển mục, ⌘/Ctrl + , mở Cài đặt
   document.addEventListener("keydown", (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-    const i = "12345".indexOf(e.key);
-    if (i >= 0) { e.preventDefault(); go(PAGES[i]); }
-    else if (e.key === ",") { e.preventDefault(); go("conn"); }
+    const i = "123456".indexOf(e.key);
+    if (i >= 0) { if (PAGES[i] === "settings" && $("navSettings").hidden) return; e.preventDefault(); go(PAGES[i]); }
+    else if (e.key === ",") { e.preventDefault(); go($("navSettings").hidden ? "conn" : "settings"); }
   });
   const renderBadge = (n) => { $("navBadge").hidden = !n; $("navBadge").textContent = n > 99 ? "99+" : n; };
   renderBadge(unread);
@@ -304,6 +324,11 @@ async function init() {
   $("fx").onchange = () => save({ fx: $("fx").value });
   $("sendPos").onchange = () => save({ send_pos: $("sendPos").value });
   $("sendSize").onchange = () => save({ send_size: $("sendSize").value });
+  $("sendSound").onchange = () => {
+    const f = $("sendSound").value;
+    save({ send_sound: f });
+    if (f) LIB.play(cat, { sound: LIB.soundPath(f) });      // nghe thử khi chọn
+  };
   document.querySelectorAll("#posPick button").forEach((b) => b.onclick = async () => { await save({ pos: b.dataset.pos }); render(); });
   document.querySelectorAll("#sizePick button").forEach((b) => b.onclick = async () => { await save({ size: b.dataset.size }); render(); });
 

@@ -141,7 +141,8 @@ async function show(opts = {}) {
     });
   }
   if (cfg.sound) {
-    const snd = (scene && scene.sound) || cat.defaultSound;
+    const pick = typeof opts.snd === "string" && cat.sounds.some((x) => x.file === opts.snd) ? LIB.soundPath(opts.snd) : null;   // người gửi chọn âm riêng (nếu máy này có file đó)
+    const snd = pick || (scene && scene.sound) || cat.defaultSound;
     if (snd) playSound(chrome.runtime.getURL(snd));
   }
 }
@@ -238,8 +239,14 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
       if (!text && /^[a-z0-9_-]{1,32}$/i.test(scene)) text = (await defaultTextFor(scene)).slice(0, 140);
       const valid = (!scene || /^[a-z0-9_-]{1,32}$/i.test(scene)) && (scene || text);
       if (!(ws && ws.readyState === 1 && valid)) return reply({ ok: false });
-      ws.send(JSON.stringify({ t: "signal", scene, text, from: cfg.nick || "", fx, pos, sz }));
+      const cat0 = await LIB.catalog();
+      const snd = typeof msg.snd === "string" && cat0.sounds.some((x) => x.file === msg.snd) ? msg.snd : "";   // âm chọn riêng khi gửi ("" = theo GIF)
+      ws.send(JSON.stringify({ t: "signal", scene, text, from: cfg.nick || "", fx, pos, sz, snd }));
       await addChat({ me: true, from: cfg.nick || "", text, scene });
+      if (cfg.sound) {                              // tin gửi đi: phát âm của GIF đi kèm (không có GIF -> âm mặc định)
+        const rel = (snd ? LIB.soundPath(snd) : null) || (cat0.scenes.find((x) => x.id === scene.toLowerCase()) || {}).sound || cat0.defaultSound;
+        if (rel) playSound(chrome.runtime.getURL(rel));
+      }
       return reply({ ok: true });
     }
     else if (msg.cmd === "preview") {            // xem thử một GIF trên trang web đang mở
@@ -343,6 +350,7 @@ function cleanMsg(d) {
            fx: ["up", "run", "bounce", "wiggle", "random"].includes(d.fx) ? d.fx : "",
            pos: ["br", "bl", "tr", "tl", "c"].includes(d.pos) ? d.pos : "",
            sz: ["s", "m", "l"].includes(d.sz) ? d.sz : "",
+           snd: typeof d.snd === "string" && d.snd.length <= 80 && !/[\/\\]/.test(d.snd) ? d.snd : "",
            ts: Number.isFinite(d.ts) ? d.ts : Date.now() };
 }
 async function bumpUnread(k) {
@@ -366,7 +374,7 @@ async function onNet(data) {
     await bumpUnread(list.length);
     if ((await getCfg()).dnd) return;
     const last = list[list.length - 1];
-    show({ scene: last.scene, text: last.text, from: last.from, fx: last.fx, pos: last.pos, sz: last.sz, friend: true });
+    show({ scene: last.scene, text: last.text, from: last.from, fx: last.fx, pos: last.pos, sz: last.sz, snd: last.snd, friend: true });
   }
   else if (d.t === "signal") await receiveSignal(d);
 }
@@ -378,7 +386,7 @@ async function receiveSignal(d) {
   await addChat({ me: false, from: m.from, text: m.text, scene: m.scene });
   await bumpUnread(1);
   if ((await getCfg()).dnd) return;               // vẫn lưu tin, chỉ không hiện lên màn hình
-  show({ scene: m.scene, text: m.text, from: m.from, fx: m.fx, pos: m.pos, sz: m.sz, friend: true });
+  show({ scene: m.scene, text: m.text, from: m.from, fx: m.fx, pos: m.pos, sz: m.sz, snd: m.snd, friend: true });
 }
 const SIM_TEXTS = ["Nhớ bạn quá!", "Nhớ uống nước nha 💧", "Hôm nay bạn ổn không?", "Đi ngủ sớm đi nhé 🌙", "Cố lên, bạn làm được mà!"];
 chrome.alarms.create("sched", { periodInMinutes: 1 });       // kiểm tra lịch nhắc cố định mỗi phút

@@ -19,6 +19,7 @@ use tauri::{
 mod net;
 
 const CHARACTERS: &str = include_str!("../../../shared-ui/characters.json");
+const SOUNDS: &str = include_str!("../../../shared-ui/audio/sounds.json");   // danh sách âm thanh dùng chung (audio/)
 const GRACE_MIN: i64 = 20; // trễ quá số phút này thì bỏ qua mốc lịch
 const FX: [&str; 4] = ["up", "run", "bounce", "wiggle"];
 
@@ -227,6 +228,10 @@ fn pron(app: &AppHandle, t: &str) -> String {
     t.replace("{xưng}", &me).replace("{Xưng}", &cap(&me)).replace("{gọi}", &you).replace("{Gọi}", &cap(&you))
 }
 
+fn url_encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"._-".contains(&b) { (b as char).to_string() } else { format!("%{:02X}", b) }).collect()
+}
+
 fn catalog(app: &AppHandle) -> Catalog {
     let chars: Value = serde_json::from_str(CHARACTERS).unwrap_or(Value::Null);
     let name = chars.as_object().and_then(|o| o.keys().next().cloned()).unwrap_or_else(|| "Bubu".into());
@@ -246,7 +251,12 @@ fn catalog(app: &AppHandle) -> Catalog {
             label,
             texts,
             hidden: ov["hidden"].as_bool().unwrap_or(false),
-            sound: sc["sound"].as_str().map(String::from),
+            // âm riêng chọn trong Thư viện (thư mục audio/) ưu tiên hơn file đặt cạnh GIF; None -> âm mặc định
+            sound: ov["sound"]
+                .as_str()
+                .filter(|f| !f.is_empty() && !f.contains(['/', '\\']))
+                .map(|f| format!("audio/{}", url_encode(f)))
+                .or_else(|| sc["sound"].as_str().map(|f| format!("characters/{}/{}", name, f))),
             image,
             thumb,
         });
@@ -262,7 +272,7 @@ fn catalog(app: &AppHandle) -> Catalog {
     Catalog {
         scenes,
         messages,
-        default_sound: ch["defaultSound"].as_str().map(String::from),
+        default_sound: ch["defaultSound"].as_str().map(|f| format!("characters/{}/{}", name, f)),
         schedule,
         name,
     }
@@ -327,17 +337,17 @@ fn show(app: &AppHandle, o: Value) {
     if !text.is_empty() {
         seconds = seconds.max((4.0 + (tl / 12.0).ceil()).min(20.0));
     }
-    let sound = if c["sound"].as_bool().unwrap_or(true) {
-        scene.and_then(|s| s.sound.clone()).or(cat.default_sound.clone()).map(|f| format!("characters/{}/{}", cat.name, f))
-    } else {
-        None
-    };
+    let sound_on = c["sound"].as_bool().unwrap_or(true);
+    // âm người gửi chọn riêng (chỉ nhận nếu máy này có file đó), rồi đến âm của GIF, rồi âm mặc định
+    let picked = o["snd"].as_str().filter(|f| serde_json::from_str::<Value>(SOUNDS).map(|l| l.as_array().map(|a| a.iter().any(|x| x["file"].as_str() == Some(f))).unwrap_or(false)).unwrap_or(false)).map(|f| format!("audio/{}", url_encode(f)));
+    let sound = if sound_on { picked.or(scene.and_then(|s| s.sound.clone())).or(cat.default_sound.clone()) } else { None };
+    let send_sound = if sound_on { cat.default_sound.clone() } else { None };
     dbg(app, &format!("show scene={:?} fx={} seconds={}", scene.map(|s| s.id.clone()), fx, seconds));
     let payload = json!({
         "type": "kublach-show", "character": cat.name, "message": message,
         "image": scene.map(|s| format!("characters/{}/{}", cat.name, s.image)),
-        "from": o["from"].as_str().unwrap_or(""), "fx": fx, "pos": pos, "sz": sz, "reply": friend, "gifIcon": "characters/Bubu/icons/dance.png", "sendIcon": "characters/Bubu/icons/happy.png", "scenes": if friend { cat.scenes.iter().filter(|s| !s.hidden).map(|s| json!({ "id": s.id, "label": s.label, "thumb": s.thumb })).collect::<Vec<Value>>() } else { vec![] },
-        "seconds": seconds, "sound": sound,
+        "from": o["from"].as_str().unwrap_or(""), "fx": fx, "pos": pos, "sz": sz, "reply": friend, "gifIcon": "characters/Bubu/icons/dance.png", "sendIcon": "characters/Bubu/icons/happy.png", "scenes": if friend { cat.scenes.iter().filter(|s| !s.hidden).map(|s| json!({ "id": s.id, "label": s.label, "thumb": s.thumb, "sound": if sound_on { s.sound.clone().or(cat.default_sound.clone()) } else { None } })).collect::<Vec<Value>>() } else { vec![] },
+        "seconds": seconds, "sound": sound, "sendSound": send_sound,
     });
     open_overlay(app, payload, seconds);
 }
