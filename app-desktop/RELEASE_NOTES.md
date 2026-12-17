@@ -2,3 +2,4 @@
 - Đổi tên tab "Hiển thị" và mục "Tự xuất hiện".
 - Sửa viền và nền thừa quanh ảnh GIF.
 - Chỉnh khoảng cách một số chỗ trong giao diện.
+- Bạn bè hẹn giờ gửi lời nhắc, bấm "Xong" khi đã làm.
