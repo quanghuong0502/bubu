@@ -1,7 +1,7 @@
 name: Build BuDu
 
 # Phát hành: tăng "version" trong app-desktop/src-tauri/tauri.conf.json và Cargo.toml, merge vào main,
-# rồi tab Actions > Build BuDu > Run workflow (hoặc push tag v*). Workflow build, ký, và tạo GitHub Release
+# (và sửa app-desktop/RELEASE_NOTES.md: mô tả tính năng bản mới), rồi tab Actions > Build BuDu > Run workflow (hoặc push tag v*). Workflow build, ký, và tạo GitHub Release
 # (installer + latest.json) để nút "Kiểm tra cập nhật" trong app tải được. Không tự chạy khi push nhánh.
 on:
   workflow_dispatch:
@@ -44,6 +44,11 @@ jobs:
           KEY=$(printf '%s' "$RAW_KEY" | tr -cd 'A-Za-z0-9+/=')
           echo "::add-mask::$KEY"
           echo "TAURI_SIGNING_PRIVATE_KEY=$KEY" >> "$GITHUB_ENV"
+      - name: Đọc ghi chú phát hành (app-desktop/RELEASE_NOTES.md)
+        id: notes
+        shell: bash
+        run: |
+          { echo 'body<<EOF_NOTES'; cat app-desktop/RELEASE_NOTES.md; echo; echo 'EOF_NOTES'; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -52,6 +57,7 @@ jobs:
           projectPath: app-desktop
           tagName: v__VERSION__
           releaseName: BuDu v__VERSION__
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}

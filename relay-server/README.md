@@ -19,4 +19,6 @@ Sau khi sửa `worker.js` (ví dụ nới điều kiện Origin), chạy lại `
 Hộp thư tạm: để người đang offline không bị mất tin, server **lưu tối đa 20 tin gần nhất của mỗi phòng trong 24 giờ**
 (trong Durable Object của tài khoản Cloudflare của bạn), rồi tự xóa. Khi phòng không còn ai kết nối và mọi tin đã đến ít nhất một người khác,
 server xóa sạch dữ liệu của phòng ngay; tin chưa ai nhận thì được giữ đến khi có người nhận hoặc hết 24 giờ. Khi người kia vào lại phòng, họ nhận các tin chưa nhận.
+Lời nhắc hẹn giờ (`at`, `rid`) được chuyển ngay; máy người nhận tự giữ và hiện đúng giờ. Nếu người nhận đang offline, server giữ lời nhắc đến 24 giờ sau giờ hẹn
+(hẹn trước tối đa 8 ngày). Tin `cancel` gỡ lời nhắc đã hẹn. App chỉ bật nút hẹn giờ khi server báo `v >= 2`, nên cần deploy lại server trước.
 Mỗi máy có một mã định danh ngẫu nhiên để server biết đã giao đến tin nào; mã này không chứa thông tin cá nhân.

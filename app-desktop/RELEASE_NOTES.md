@@ -1,0 +1,4 @@
+- Tự kiểm tra bản mới khi mở app.
+- Đổi tên tab "Hiển thị" và mục "Tự xuất hiện".
+- Sửa viền và nền thừa quanh ảnh GIF.
+- Chỉnh khoảng cách một số chỗ trong giao diện.

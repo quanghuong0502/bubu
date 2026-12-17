@@ -13,9 +13,9 @@
     <div class="brand-text"><strong>BuDu</strong><span id="sub">—</span></div>
   </div>
   <nav class="nav" role="tablist" aria-label="Mục">
-    <button role="tab" data-tab="remind" aria-selected="true" title="Nhắc nhở (⌘/Ctrl+1)">
+    <button role="tab" data-tab="remind" aria-selected="true" title="Hiển thị (⌘/Ctrl+1)">
       <img class="ic" src="characters/Bubu/icons/1.png" alt="">
-      <span>Nhắc nhở</span></button>
+      <span>Hiển thị</span></button>
     <button role="tab" data-tab="sched" aria-selected="false" title="Lịch nhắc (⌘/Ctrl+2)">
       <img class="ic" src="characters/Bubu/icons/happy.png" alt="">
       <span>Lịch nhắc</span></button>
@@ -37,9 +37,9 @@
 <main class="content">
   <div class="titlebar drag"></div>
 
-  <!-- ===== Nhắc nhở ===== -->
+  <!-- ===== Hiển thị ===== -->
   <section id="tab-remind" class="page" role="tabpanel">
-    <h1 class="page-title">Nhắc nhở</h1>
+    <h1 class="page-title">Hiển thị</h1>
 
     <div class="card status" id="statusCard">
       <div class="status-text">
@@ -57,9 +57,9 @@
 
     <h2 class="group-title">Chu kỳ</h2>
     <div class="group">
-      <div class="row"><div class="label">Nhắc định kỳ<small>Hiện nhân vật theo chu kỳ</small></div>
-        <label class="switch"><input type="checkbox" id="run" aria-label="Bật nhắc định kỳ"><span class="track"></span></label></div>
-      <div class="row"><div class="label">Nhắc mỗi</div>
+      <div class="row"><div class="label">Tự xuất hiện<small>Hiện nhân vật theo chu kỳ</small></div>
+        <label class="switch"><input type="checkbox" id="run" aria-label="Bật tự xuất hiện"><span class="track"></span></label></div>
+      <div class="row"><div class="label">Xuất hiện mỗi</div>
         <div class="ctl"><div class="stepper"><button type="button" data-step="-5" data-for="interval" aria-label="Giảm">−</button><input type="number" id="interval" min="1" max="240" aria-label="Số phút"><button type="button" data-step="5" data-for="interval" aria-label="Tăng">+</button></div><span class="unit">phút</span></div></div>
       <div class="row"><div class="label">Ngẫu nhiên<small id="randHint">Bất ngờ</small></div>
         <label class="switch"><input type="checkbox" id="random" aria-label="Nhắc ngẫu nhiên"><span class="track"></span></label></div>
@@ -67,7 +67,7 @@
         <div class="ctl"><div class="stepper"><button type="button" data-step="-5" data-for="intervalMax" aria-label="Giảm">−</button><input type="number" id="intervalMax" min="1" max="480" aria-label="Số phút tối đa"><button type="button" data-step="5" data-for="intervalMax" aria-label="Tăng">+</button></div><span class="unit">phút</span></div></div>
     </div>
 
-    <h2 class="group-title">Hiển thị</h2>
+    <h2 class="group-title">Cách hiện</h2>
     <div class="group">
       <div class="row"><div class="label">Hiện trong</div>
         <div class="ctl"><div class="stepper"><button type="button" data-step="-1" data-for="show" aria-label="Giảm">−</button><input type="number" id="show" min="3" max="60" aria-label="Số giây"><button type="button" data-step="1" data-for="show" aria-label="Tăng">+</button></div><span class="unit">giây</span></div></div>
@@ -79,7 +79,7 @@
         </div></div>
       <div class="row"><div class="label">Kích cỡ</div>
         <div class="seg" id="sizePick" role="group" aria-label="Kích cỡ">
-          <button type="button" data-size="s">Nhỏ</button><button type="button" data-size="m">Vừa</button><button type="button" data-size="l">Lớn</button>
+          <button type="button" data-size="s">Nhỏ</button><button type="button" data-size="m">Vừa</button><button type="button" data-size="l">Lớn</button><button type="button" data-size="xl">Siêu lớn</button>
         </div></div>
       <div class="row"><div class="label">Âm thanh</div>
         <label class="switch"><input type="checkbox" id="sound" aria-label="Âm thanh"><span class="track"></span></label></div>
@@ -173,14 +173,29 @@
         <img id="attachImg" alt="" draggable="false"><span id="attachName"></span>
         <button type="button" class="icon-btn" id="attachX" title="Bỏ ảnh đính kèm" aria-label="Bỏ ảnh đính kèm"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </div>
+      <div class="attach" id="atChip" hidden>
+        <img src="characters/Bubu/icons/wake.png" alt="" draggable="false"><span id="atChipText"></span>
+        <button type="button" class="icon-btn" id="atX" title="Bỏ hẹn giờ" aria-label="Bỏ hẹn giờ"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
       <div class="compose-row">
         <button type="button" class="icon-btn tool" id="gifBtn" title="Chọn ảnh GIF" aria-label="Chọn ảnh GIF" aria-haspopup="listbox" aria-expanded="false"><img class="ic" src="characters/Bubu/icons/dance.png" alt=""></button>
         <button type="button" class="icon-btn tool" id="optBtn" title="Cách hiện trên máy bạn bè" aria-label="Cách hiện trên máy bạn bè" aria-haspopup="dialog" aria-expanded="false"><img class="ic" src="characters/Bubu/icons/cute.png" alt=""></button>
+        <button type="button" class="icon-btn tool" id="atBtn" title="Hẹn giờ nhắc" aria-label="Hẹn giờ nhắc" aria-haspopup="dialog" aria-expanded="false"><img class="ic" src="characters/Bubu/icons/wake.png" alt=""></button>
         <textarea class="text msgin" id="msgText" rows="1" maxlength="140" placeholder="Nhập tin nhắn…" autocomplete="off" aria-label="Tin nhắn"></textarea>
         <span class="count" id="msgCount" hidden aria-live="off"></span>
         <button id="sendBtn" class="icon-btn send" type="button" title="Gửi (Enter)" aria-label="Gửi"><img class="ic" src="characters/Bubu/icons/happy.png" alt=""></button>
       </div>
       <p class="note" id="sendMsg" hidden></p>
+    </div>
+
+    <div class="pop opts-pop" id="atPop" role="dialog" aria-label="Hẹn giờ nhắc" hidden>
+      <div class="pop-title">Hẹn giờ nhắc</div>
+      <p class="note" id="atNote">Đến đúng giờ này, tin và Bubu mới hiện trên máy bạn bè.</p>
+      <div class="opts-grid">
+        <label>Ngày<span class="select"><select id="atDay"></select></span></label>
+        <div class="at-time"><span>Giờ</span><span id="atTime"></span></div>
+      </div>
+      <button class="btn accent" id="atOk" type="button">Đặt giờ</button>
     </div>
 
     <div class="pop opts-pop" id="optsPop" role="dialog" aria-label="Cách hiện trên máy bạn bè" hidden>
@@ -195,7 +210,7 @@
             <option value="tr">Phải-trên</option><option value="tl">Trái-trên</option><option value="c">Giữa màn hình</option>
           </select></span></label>
           <label>Kích cỡ<span class="select"><select id="sendSize">
-            <option value="">Theo máy họ</option><option value="s">Nhỏ</option><option value="m">Vừa</option><option value="l">Lớn</option>
+            <option value="">Theo máy họ</option><option value="s">Nhỏ</option><option value="m">Vừa</option><option value="l">Lớn</option><option value="xl">Siêu lớn</option>
           </select></span></label>
           <label>Âm thanh<span class="select"><select id="sendSound"></select></span></label>
         </div>
@@ -241,6 +256,14 @@
 </main>
 
 </div>
+<dialog id="updDlg" class="dlg" tabindex="-1" autofocus aria-labelledby="updDlgT" aria-describedby="updDlgD">
+  <form method="dialog">
+    <h2 id="updDlgT">Có bản cập nhật mới</h2>
+    <p id="updDlgD"></p>
+    <ul id="updNotes" class="dlg-notes" aria-label="Có gì mới" hidden></ul>
+    <div class="dlg-act"><button class="btn" value="cancel" id="updDlgNo">Hủy</button><button class="btn accent" value="ok" id="updDlgYes">Cập nhật</button></div>
+  </form>
+</dialog>
 <script src="desktop-shim.js"></script>
 <script src="library.js"></script>
 <script src="popup.js"></script>

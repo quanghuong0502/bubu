@@ -62,7 +62,8 @@ for d in sorted(p for p in ROOT.iterdir() if p.is_dir()):
 # Âm thanh dùng chung: quét audio/ -> audio/sounds.json (danh sách để chọn cho từng GIF)
 AUDIO = Path(__file__).parent / "audio"
 AUDIO.mkdir(exist_ok=True)
-sounds = [{"file": f.name, "label": re.sub(r"[-_]+", " ", f.stem).strip()}
+import unicodedata
+sounds = [{"file": unicodedata.normalize("NFC", f.name), "label": unicodedata.normalize("NFC", re.sub(r"[-_]+", " ", f.stem).strip())}
           for f in sorted(AUDIO.iterdir(), key=lambda x: x.name.lower()) if f.suffix.lower() in SND]
 (AUDIO / "sounds.json").write_text(json.dumps(sounds, ensure_ascii=False, indent=1), encoding="utf-8")
 print("Âm thanh:", len(sounds))
