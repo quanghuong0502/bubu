@@ -288,10 +288,15 @@ function initUpdater() {
   };
   window.__TAURI__.event.listen("update-progress", (e) => {
     const p = e.payload || {};
-    if (p.err) { console.warn("update:", p.err); return idle("Chưa cập nhật được, hãy thử lại."); }
+    if (p.err) {
+      console.warn("update:", p.err);
+      const net = /error sending request|timed out|dns|connect/i.test(String(p.err));
+      return idle(net ? "Không kết nối được máy chủ cập nhật. Hãy kiểm tra mạng rồi thử lại." : "Chưa cập nhật được, hãy thử lại.");
+    }
     if (p.installing) return show("installing", "Đang cài, BuDu sẽ tự mở lại…", "Đang cài…", true, null);
     const pct = p.total ? Math.min(100, Math.round((p.got / p.total) * 100)) : null;
-    show("downloading", pct === null ? "Đang tải…" : `Đang tải ${pct}%`, "Đang tải…", true, pct);
+    const mb = (p.got / 1048576).toFixed(1).replace(".", ",");   // chưa biết dung lượng tổng -> hiện số MB đã tải
+    show("downloading", pct === null ? (p.got ? `Đang tải… ${mb} MB` : "Đang tải…") : `Đang tải ${pct}%`, pct === null ? "Đang tải…" : `${pct}%`, true, pct);
   });
   // chỉ lần khởi động đầu của tiến trình: Rust trả skipped nếu đã kiểm tra rồi (ẩn/hiện cửa sổ không kiểm tra lại)
   (async () => {

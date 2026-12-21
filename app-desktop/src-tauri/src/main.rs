@@ -686,7 +686,7 @@ fn update_install(app: &AppHandle) -> Value {
             u.download_and_install(
                 move |chunk, total| {
                     got += chunk as u64;
-                    if got - last > 256 * 1024 || Some(got) == total {
+                    if last == 0 || got - last > 128 * 1024 || Some(got) == total {
                         last = got;
                         let _ = a1.emit("update-progress", json!({ "got": got, "total": total }));
                     }
