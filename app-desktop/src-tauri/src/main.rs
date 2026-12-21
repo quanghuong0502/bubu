@@ -334,11 +334,15 @@ fn show(app: &AppHandle, o: Value) {
     };
     // ưu tiên lựa chọn của người gửi, nếu không thì dùng cài đặt của máy này
     let pos = o["pos"].as_str().filter(|p| ["br", "bl", "tr", "tl", "c"].contains(p)).map(|p| json!(p)).unwrap_or_else(|| c["pos"].clone());
-    let sz = o["sz"].as_str().filter(|p| ["s", "m", "l"].contains(p)).map(|p| json!(p)).unwrap_or_else(|| c["size"].clone());
+    let sz = o["sz"].as_str().filter(|p| ["s", "m", "l", "xl"].contains(p)).map(|p| json!(p)).unwrap_or_else(|| c["size"].clone());
     let tl = text.chars().count() as f64;
     let mut seconds = num(&c["show_secs"], 5.0).max(3.0);
     if friend {
         seconds = seconds.max(8.0);
+    }
+    let remind = o["remind"].as_bool().unwrap_or(false); // lời nhắc bạn bè hẹn giờ: có nút "Xong", hiện lâu hơn
+    if remind {
+        seconds = seconds.max(20.0);
     }
     if !text.is_empty() {
         seconds = seconds.max((4.0 + (tl / 12.0).ceil()).min(20.0));
@@ -352,7 +356,7 @@ fn show(app: &AppHandle, o: Value) {
     let payload = json!({
         "type": "kublach-show", "character": cat.name, "message": message,
         "image": scene.map(|s| format!("characters/{}/{}", cat.name, s.image)),
-        "from": o["from"].as_str().unwrap_or(""), "fx": fx, "pos": pos, "sz": sz, "reply": friend, "gifIcon": "characters/Bubu/icons/dance.png", "sendIcon": "characters/Bubu/icons/happy.png", "scenes": if friend { cat.scenes.iter().filter(|s| !s.hidden).map(|s| json!({ "id": s.id, "label": s.label, "thumb": s.thumb, "sound": if sound_on { s.sound.clone().or(cat.default_sound.clone()) } else { None } })).collect::<Vec<Value>>() } else { vec![] },
+        "from": o["from"].as_str().unwrap_or(""), "fx": fx, "pos": pos, "sz": sz, "reply": friend, "remind": remind, "gifIcon": "characters/Bubu/icons/dance.png", "sendIcon": "characters/Bubu/icons/happy.png", "scenes": if friend { cat.scenes.iter().filter(|s| !s.hidden).map(|s| json!({ "id": s.id, "label": s.label, "thumb": s.thumb, "sound": if sound_on { s.sound.clone().or(cat.default_sound.clone()) } else { None } })).collect::<Vec<Value>>() } else { vec![] },
         "seconds": seconds, "sound": sound, "sendSound": send_sound,
     });
     open_overlay(app, payload, seconds);
@@ -570,6 +574,7 @@ fn spawn_scheduler(app: AppHandle) {
             if now / 60000 != last_min {
                 last_min = now / 60000;
                 run_schedule(&app);
+                net::run_reminders(&app);
             }
         }
     });
@@ -618,7 +623,7 @@ fn toggle_cfg(app: &AppHandle, key: &str) {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let c = cfg(app);
     let show_now = MenuItem::with_id(app, "show", "Hiện ngay", true, None::<&str>)?;
-    let auto = CheckMenuItem::with_id(app, "toggle", "Nhắc định kỳ", true, running(app), None::<&str>)?;
+    let auto = CheckMenuItem::with_id(app, "toggle", "Tự xuất hiện", true, running(app), None::<&str>)?;
     let sched = CheckMenuItem::with_id(app, "sched", "Nhắc theo lịch", true, c["sched_on"].as_bool().unwrap_or(true), None::<&str>)?;
     let random = CheckMenuItem::with_id(app, "random", "Ngẫu nhiên", true, c["random"].as_bool().unwrap_or(false), None::<&str>)?;
     let sound = CheckMenuItem::with_id(app, "sound", "Âm thanh", true, c["sound"].as_bool().unwrap_or(true), None::<&str>)?;
@@ -672,6 +677,16 @@ async fn update_check(app: &AppHandle) -> Value {
     }
 }
 
+// kiểm tra khi khởi động: chỉ chạy một lần cho mỗi lần chạy tiến trình (ẩn/hiện lại cửa sổ không kiểm tra nữa)
+async fn update_startup(app: &AppHandle) -> Value {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if DONE.swap(true, Ordering::SeqCst) {
+        return json!({ "ok": true, "skipped": true, "cur": app.package_info().version.to_string() });
+    }
+    update_check(app).await
+}
+
 // tải + cài chạy ở luồng nền, báo tiến độ bằng sự kiện "update-progress"; không chặn luồng chính
 fn update_install(app: &AppHandle) -> Value {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -690,7 +705,7 @@ fn update_install(app: &AppHandle) -> Value {
             u.download_and_install(
                 move |chunk, total| {
                     got += chunk as u64;
-                    if got - last > 256 * 1024 || Some(got) == total {
+                    if last == 0 || got - last > 128 * 1024 || Some(got) == total {
                         last = got;
                         let _ = a1.emit("update-progress", json!({ "got": got, "total": total }));
                     }
@@ -798,8 +813,10 @@ async fn bg_message(app: AppHandle, msg: Value) -> Value {
         }
         "clear-unread" => set_one(&app, "unread", json!(0)),
         "send" => return net::send(&app, &msg),
+        "remind-cancel" => return net::cancel_reminder(&app, msg["rid"].as_str().unwrap_or("")),
         "net-reconnect" => net::connect(&app),
         "update-check" => return update_check(&app).await,
+        "update-startup" => return update_startup(&app).await,
         "update-install" => return update_install(&app),
         _ => {}
     }

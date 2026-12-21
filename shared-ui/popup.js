@@ -5,7 +5,7 @@ const DEFAULTS = { character: "Bubu", interval: 60, show_secs: 5, sound: true, l
 const ROOM_RE = /^[a-z0-9-]{8,48}$/;
 const $ = (id) => document.getElementById(id);
 const send = (m) => chrome.runtime.sendMessage(m);
-let cfg, cat, state = {}, net = {}, chat = [], picked = "";
+let cfg, cat, state = {}, net = {}, chat = [], picked = "", remindAt = 0;
 
 const sceneById = (id) => cat.scenes.find((x) => x.id === String(id || "").toLowerCase());
 const sceneImg = (sc) => mk("img", { src: sc.thumb, alt: sc.label, draggable: false, loading: "lazy", decoding: "async" });
@@ -37,7 +37,7 @@ function updateStatus() {
   card.classList.toggle("paused", !state.running);
   if (!state.running || !state.nextTime) {
     $("sub").textContent = cfg.sched_on !== false ? "Chỉ nhắc theo lịch" : "Đã tắt";
-    $("statusLabel").textContent = `${name} đang nghỉ (nhắc định kỳ đang tắt)`;
+    $("statusLabel").textContent = `${name} đang nghỉ (tự xuất hiện đang tắt)`;
     $("statusValue").textContent = "Tạm dừng";
     $("bar").style.width = "0%";
     return;
@@ -83,7 +83,8 @@ function renderNet() {
 let chatSig = "";
 function renderChat() {
   const box = $("chat");
-  const sig = JSON.stringify(chat) + "|" + !!(cfg.server && cfg.room);   // không đổi thì khỏi dựng lại (tránh giải mã lại hàng chục GIF)
+  const pending = (m) => m.at > Date.now() && !m.cancelled;
+  const sig = JSON.stringify(chat) + "|" + chat.filter(pending).length + "|" + !!(cfg.server && cfg.room);   // không đổi thì khỏi dựng lại (tránh giải mã lại hàng chục GIF)
   if (sig === chatSig && box.dataset.init === "1") return;
   chatSig = sig;
   const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
@@ -101,6 +102,21 @@ function renderChat() {
     d.append(mk("span", { className: "who" }, `${m.me ? "Bạn" : (m.from || "Bạn bè")} · ${hh}`));
     if (m.scene && sceneById(m.scene)) d.append(sceneImg(sceneById(m.scene)));
     if (m.text) d.append(mk("div", { className: "bub" }, m.text));
+    if (m.at) {
+      const row = mk("div", { className: "msg-at" });
+      row.append(mk("span", {}, m.cancelled ? `Đã hủy hẹn ${fmtAt(m.at)}` : pending(m) ? `Hẹn ${fmtAt(m.at)}` : `Đã đến giờ hẹn ${fmtAt(m.at)}`));
+      if (pending(m)) {
+        const b = mk("button", { type: "button", className: "btn" }, "Hủy hẹn");
+        b.setAttribute("aria-label", `Hủy hẹn ${fmtAt(m.at)}`);
+        b.onclick = async () => {
+          b.disabled = true;
+          const r = await send({ cmd: "remind-cancel", rid: m.rid });
+          if (!r?.ok) { b.disabled = false; sendError("Chưa hủy được vì đang mất kết nối. Hãy thử lại khi có mạng."); }
+        };
+        row.append(b);
+      }
+      d.append(row);
+    }
     return d;
   }));
   // chỉ tin vừa đến mới có hiệu ứng trượt vào
@@ -124,7 +140,7 @@ function renderStrip() {
 function renderComposer() {
   const ready = !!(cfg.server && cfg.room);
   $("sendCard").classList.toggle("off", !ready);
-  $("msgText").disabled = !ready; $("gifBtn").disabled = !ready;
+  $("msgText").disabled = !ready; $("gifBtn").disabled = !ready; $("atBtn").disabled = !ready;
   renderStrip(); syncSend();
 }
 function updateCount() {
@@ -144,10 +160,80 @@ function syncSend() {
   const ready = !!(cfg.server && cfg.room);
   $("sendBtn").disabled = !ready || !($("msgText").value.trim() || picked);
 }
+function sendError(text) { const n = $("sendMsg"); n.hidden = false; n.className = "note err"; n.textContent = text; }
+
+/* ---------- hẹn giờ nhắc ---------- */
+const pad2 = (n) => String(n).padStart(2, "0");
+const dayStart = (off) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + off); };
+function dayName(d) {
+  const t = d.toDateString();
+  if (t === dayStart(0).toDateString()) return "hôm nay";
+  if (t === dayStart(1).toDateString()) return "ngày mai";
+  return `${["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
+}
+const fmtAt = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${dayName(d)}`; };
+let atTime = "";
+function renderAt() {
+  $("atChip").hidden = !remindAt;
+  if (remindAt) $("atChipText").textContent = `Nhắc lúc ${fmtAt(remindAt)}`;
+}
+function atNote(text, err) { $("atNote").textContent = text; $("atNote").className = err ? "note err" : "note"; }
+let atCheck = 0;       // khác 0: đang kiểm tra lại phiên bản máy chủ
+const atOld = () => net.status === "on" && !(net.v >= 2);      // đã kết nối nhưng máy chủ còn bản cũ
+function syncAt() {
+  if (net.v >= 2) { clearTimeout(atCheck); atCheck = 0; }
+  const old = !atCheck && atOld();
+  atNote(atCheck ? "Đang kiểm tra máy chủ…" : old ? "Máy chủ chưa hỗ trợ hẹn giờ. Hãy cập nhật relay-server rồi mở lại bảng này." : "Đến đúng giờ này, tin và Bubu mới hiện trên máy bạn bè.", old);
+  $("atOk").disabled = !!atCheck || old;
+}
+function openAt() {
+  const pop = $("atPop"), btn = $("atBtn");
+  if (!pop.hidden) return closeAt(true);
+  window.scenePicker?.close(false); closeOpts(false);
+  clearTimeout(atCheck); atCheck = 0;
+  if (atOld()) {       // có thể máy chủ vừa được cập nhật sau khi kết nối: nối lại một lần để hỏi lại phiên bản
+    atCheck = setTimeout(() => { atCheck = 0; syncAt(); }, 6000);
+    send({ cmd: "net-reconnect" });
+  }
+  syncAt();
+  const d = new Date(remindAt || Math.ceil((Date.now() + 30 * 60000) / 300000) * 300000);   // mặc định: khoảng 30 phút nữa
+  $("atDay").replaceChildren(...Array.from({ length: 7 }, (_, i) => { const n = dayName(dayStart(i)); return mk("option", { value: i }, n[0].toUpperCase() + n.slice(1)); }));
+  $("atDay").value = Math.max(0, Array.from({ length: 7 }, (_, i) => dayStart(i).toDateString()).indexOf(d.toDateString()));
+  atTime = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  $("atTime").replaceChildren(window.timeField(atTime, (v) => { atTime = v; }));
+  pop.hidden = false;
+  const r = btn.getBoundingClientRect(), h = pop.offsetHeight;
+  pop.style.left = Math.max(12, Math.min(r.left, innerWidth - pop.offsetWidth - 12)) + "px";
+  if (r.top - 6 - h >= 12) { pop.style.top = ""; pop.style.bottom = innerHeight - r.top + 6 + "px"; }
+  else { pop.style.bottom = ""; pop.style.top = Math.min(r.bottom + 6, Math.max(12, innerHeight - h - 12)) + "px"; }
+  btn.setAttribute("aria-expanded", "true");
+  $("atDay").focus({ preventScroll: true });
+  document.addEventListener("pointerdown", atOutside, true);
+  addEventListener("resize", atAway);
+}
+function closeAt(restore) {
+  if ($("atPop").hidden) return;
+  $("atPop").hidden = true; $("atBtn").setAttribute("aria-expanded", "false");
+  document.removeEventListener("pointerdown", atOutside, true);
+  removeEventListener("resize", atAway);
+  if (restore) $("atBtn").focus();
+}
+// bảng chọn giờ (.tp) nằm ngoài popover này trong DOM nhưng vẫn là một phần của nó
+const atOutside = (e) => { if (!$("atPop").contains(e.target) && !$("atBtn").contains(e.target) && !e.target.closest?.(".tp")) closeAt(false); };
+const atAway = () => closeAt(false);
+function confirmAt() {
+  const [h, m] = atTime.split(":").map(Number), d = dayStart(+$("atDay").value);
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now()) return atNote("Giờ này đã qua. Hãy chọn giờ muộn hơn.", true);
+  remindAt = d.getTime();
+  renderAt(); closeAt(false); focusInput();
+}
+
 // bảng "Cách hiện trên máy bạn bè": popover nhỏ gắn với nút ở thanh soạn tin
 function toggleOpts() {
   const pop = $("optsPop"), btn = $("optBtn");
   if (!pop.hidden) return closeOpts(true);
+  closeAt(false);
   window.scenePicker?.close(false);
   pop.hidden = false;
   const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
@@ -202,12 +288,33 @@ function initUpdater() {
   };
   window.__TAURI__.event.listen("update-progress", (e) => {
     const p = e.payload || {};
-    if (p.err) { console.warn("update:", p.err); return idle("Chưa cập nhật được, hãy thử lại."); }
+    if (p.err) {
+      console.warn("update:", p.err);
+      const net = /error sending request|timed out|dns|connect/i.test(String(p.err));
+      return idle(net ? "Không kết nối được máy chủ cập nhật. Hãy kiểm tra mạng rồi thử lại." : "Chưa cập nhật được, hãy thử lại.");
+    }
     if (p.installing) return show("installing", "Đang cài, BuDu sẽ tự mở lại…", "Đang cài…", true, null);
     const pct = p.total ? Math.min(100, Math.round((p.got / p.total) * 100)) : null;
-    show("downloading", pct === null ? "Đang tải…" : `Đang tải ${pct}%`, "Đang tải…", true, pct);
+    const mb = (p.got / 1048576).toFixed(1).replace(".", ",");   // chưa biết dung lượng tổng -> hiện số MB đã tải
+    show("downloading", pct === null ? (p.got ? `Đang tải… ${mb} MB` : "Đang tải…") : `Đang tải ${pct}%`, pct === null ? "Đang tải…" : `${pct}%`, true, pct);
   });
-  check(true);
+  // chỉ lần khởi động đầu của tiến trình: Rust trả skipped nếu đã kiểm tra rồi (ẩn/hiện cửa sổ không kiểm tra lại)
+  (async () => {
+    const r = await send({ cmd: "update-startup" });
+    if (r?.cur) { cur = r.cur; $("updVer").textContent = cur; }
+    if (r?.skipped) return idle("");
+    if (!r?.ok) { if (r) console.warn("update:", r.err); return idle(""); }
+    if (!r.available) return idle("Bạn đang dùng bản mới nhất.");
+    show("ready", `Có bản mới ${r.version}`, "Cập nhật ngay");
+    const dlg = $("updDlg");
+    $("updDlgD").textContent = `BuDu ${r.version} đã sẵn sàng. Bạn có muốn cập nhật ngay không?`;
+    const ul = $("updNotes"); ul.textContent = "";
+    const items = String(r.notes || "").split(/\r?\n/).map((l) => l.replace(/^\s*([-*•]\s+)?/, "").trim()).filter((l) => l && !l.startsWith("#"));
+    items.slice(0, 12).forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    ul.hidden = !items.length;
+    dlg.addEventListener("close", () => { if (dlg.returnValue === "ok") btn.click(); }, { once: true });
+    dlg.showModal(); dlg.focus();
+  })();
 }
 // Âm thanh khi gửi: "Theo ảnh" (rỗng) = dùng âm của GIF đi kèm; chọn file = người nhận cũng nghe âm đó
 function fillSendSound() {
@@ -222,13 +329,13 @@ async function sendNow() {
   const text = $("msgText").value.replace(/\s*\n\s*/g, " ").trim();
   const note = $("sendMsg");
   if (!text && !picked) { focusInput(); return; }
-  const r = await send({ cmd: "send", scene: picked, text, fx: cfg.fx, pos: cfg.send_pos, sz: cfg.send_size, snd: cfg.send_sound || "" });
+  if (remindAt && remindAt <= Date.now()) return sendError("Giờ hẹn đã qua. Hãy chọn lại giờ.");
+  const r = await send({ cmd: "send", scene: picked, text, fx: cfg.fx, pos: cfg.send_pos, sz: cfg.send_size, snd: cfg.send_sound || "", ...(remindAt ? { at: remindAt } : {}) });
   if (r?.ok) {
-    if (cfg.sound && document.documentElement.dataset.shell === "desktop") LIB.play(cat, cfg.send_sound && cat.sounds.some((x) => x.file === cfg.send_sound) ? { sound: LIB.soundPath(cfg.send_sound) } : cat.scenes.find((x) => x.id === picked));   // extension: background phát
-    $("msgText").value = ""; picked = ""; note.hidden = true; renderStrip(); updateCount();
+    $("msgText").value = ""; picked = ""; remindAt = 0; note.hidden = true; renderAt(); renderStrip(); updateCount();
   } else {
-    note.hidden = false; note.className = "note err";
-    note.textContent = "Chưa kết nối — kiểm tra máy chủ và mã phòng.";
+    sendError(r?.err === "server" ? "Máy chủ chưa hỗ trợ hẹn giờ. Hãy cập nhật relay-server rồi thử lại."
+      : r?.err === "time" ? "Giờ hẹn đã qua. Hãy chọn lại giờ." : "Chưa kết nối — kiểm tra máy chủ và mã phòng.");
   }
 }
 function render() {
@@ -283,11 +390,15 @@ async function init() {
   $("gifBtn").onclick = () => {
     const b = $("gifBtn");
     if (b.getAttribute("aria-expanded") === "true") return window.scenePicker.close(true);
-    closeOpts(false);
+    closeOpts(false); closeAt(false);
     window.scenePicker.open(b, picked, (o) => { picked = o.id; renderStrip(); focusInput(); }, { random: false });
   };
   $("attachX").onclick = () => { picked = ""; renderStrip(); focusInput(); };
   $("optBtn").onclick = toggleOpts;
+  $("atBtn").onclick = openAt;
+  $("atOk").onclick = confirmAt;
+  $("atX").onclick = () => { remindAt = 0; renderAt(); focusInput(); };
+  $("atPop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeAt(true); } });
   $("netRetry").onclick = () => send({ cmd: "net-reconnect" });
   $("optsPop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeOpts(true); } });
 
@@ -299,7 +410,7 @@ async function init() {
     localStorage.setItem("page", name);
     if (name === "friend") { document.querySelector(".content").scrollTop = 0;
       requestAnimationFrame(() => { $("chat").scrollTop = $("chat").scrollHeight; if (!$("msgText").disabled) focusInput(); }); markRead(); }
-    else { closeOpts(false); window.scenePicker?.close(false); }
+    else { closeOpts(false); closeAt(false); window.scenePicker?.close(false); }
   };
   navBtns.forEach((b) => b.onclick = () => go(b.dataset.tab));
   document.addEventListener("goto", (e) => go(e.detail));
@@ -392,7 +503,7 @@ async function init() {
   };
 
   // mở lại luôn giữ đúng mục lần trước (không tự nhảy sang mục khác); chỉ lần đầu chưa có mục nào được lưu
-  // thì mở Kết nối nếu chưa thiết lập phòng, ngược lại mở Nhắc nhở. Tin mới chỉ hiện ở huy hiệu trên mục Nhắn tin.
+  // thì mở Kết nối nếu chưa thiết lập phòng, ngược lại mở Hiển thị. Tin mới chỉ hiện ở huy hiệu trên mục Nhắn tin.
   const last = localStorage.getItem("page");
   go(PAGES.includes(last) ? last : !(cfg.server && cfg.room) ? "conn" : "remind");
   markRead();
@@ -403,13 +514,13 @@ async function init() {
     if (ch.state) { state = ch.state.newValue || {}; updateStatus(); $("run").checked = !!state.running; }
     if (ch.library) reloadCatalog();
     if (ch.unread) renderBadge(ch.unread.newValue || 0);
-    if (ch.net) { net = ch.net.newValue || {}; renderNet(); }
+    if (ch.net) { net = ch.net.newValue || {}; renderNet(); if (!$("atPop").hidden && (atCheck || $("atOk").disabled)) syncAt(); }
     if (ch.config) {
       const old = cfg; cfg = { ...DEFAULTS, ...ch.config.newValue }; if (!cfg.server) cfg.server = DEFAULT_SERVER; render();
       if (old && (old.self !== cfg.self || old.call !== cfg.call)) reloadCatalog();   // lời nhắn mặc định đổi theo xưng hô
     }
   });
-  setInterval(() => { if (document.visibilityState === "visible") updateStatus(); }, 1000);
+  setInterval(() => { if (document.visibilityState === "visible") { updateStatus(); renderChat(); } }, 1000);
 }
 init();
 

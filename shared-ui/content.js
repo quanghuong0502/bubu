@@ -15,7 +15,7 @@ if (window.__TAURI__ && window.chrome?.runtime) {
   try { window.__kublachClose?.(true); } catch (e) {}
   try { if (window.__kublachHost) window.__kublachHost.remove(); } catch (e) {}
 
-  const SIZE = { s: { img: 140, k: 0.92 }, m: { img: 200, k: 1 }, l: { img: 320, k: 1.15 } };
+  const SIZE = { s: { img: 140, k: 0.92 }, m: { img: 200, k: 1 }, l: { img: 320, k: 1.15 }, xl: { img: 460, k: 1.3 } };
   const PLACE = {
     br: "right:24px;bottom:24px", bl: "left:24px;bottom:24px",
     tr: "right:24px;top:24px", tl: "left:24px;top:24px",
@@ -67,23 +67,29 @@ if (window.__TAURI__ && window.chrome?.runtime) {
     .msg{margin:0 0 2px;font-size:1.3em;font-weight:600;line-height:1.35;letter-spacing:-.005em;word-wrap:break-word;overflow-wrap:anywhere}
     .msg .w{display:inline-block;white-space:pre}
     .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    .done{display:block;width:100%;min-height:30px;margin-top:8px;padding:4px 12px;border:1px solid transparent;border-radius:15px;background:var(--accent);color:var(--accent-ink);font:inherit;font-size:.9em;font-weight:600;cursor:default}
+    .done:hover{filter:brightness(.95)}
+    .done:disabled{background:var(--soft);color:var(--ink)}
     .quick{display:flex;align-items:center;gap:10px;margin-top:8px}
     .quick input{flex:1;min-width:0;height:30px;padding:0 12px;border:1px solid var(--line-strong,var(--line));border-radius:15px;background:var(--bg);color:var(--ink);font:inherit;font-size:.9em;user-select:text;-webkit-user-select:text;cursor:text}
     .quick input::placeholder{color:var(--muted)}
     .quick input:focus{outline:none;border-color:var(--accent);background:var(--bg)}
     .quick .go{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);padding:0;cursor:default}
     .quick .go:disabled{background:var(--soft);color:var(--muted)}
+    .quick .go:has(img),.quick .go:has(img):disabled{background:transparent}
+    .quick .go:disabled img{opacity:.6}
     .quick .go svg{width:14px;height:14px;fill:currentColor}
     .quick.sent input{opacity:.6}
     .quick .gifbtn{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--muted);padding:0;cursor:default}
-    .quick .gifbtn:hover,.quick .gifbtn[aria-expanded=true]{background:var(--soft);color:var(--ink)}
+    .quick .gifbtn:hover,.quick .gifbtn[aria-expanded=true]{background:transparent;color:var(--ink)}
+    .quick .gifbtn:has(img):hover,.quick .gifbtn:has(img)[aria-expanded=true]{background:transparent}
     .quick .gifbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}
-    .quick .go img,.quick .gifbtn img{width:34px;height:34px;object-fit:cover;border-radius:50%}
+    .quick .go img,.quick .gifbtn img{width:100%;height:100%;object-fit:cover;border-radius:50%}
     .quick .go{width:38px;height:38px}
     .quick .gifbtn{width:38px;height:38px}
     .gifs{display:grid;grid-template-rows:repeat(2,44px);grid-auto-flow:column;grid-auto-columns:44px;gap:6px;margin-top:8px;padding:2px 2px 6px;max-width:100%;overflow-x:auto;scrollbar-width:thin}
     .gifs[hidden]{display:none}
-    .gifs button{flex:none;width:44px;height:44px;min-width:0;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--soft);cursor:default}
+    .gifs button{flex:none;width:44px;height:44px;min-width:0;padding:0;border:0;border-radius:8px;overflow:hidden;background:transparent;cursor:default}
     .gifs button:disabled{opacity:.5}
     .gifs img{display:block;width:100%;height:100%;object-fit:cover}
     .gifs button:focus-visible,.quick .gifbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -142,8 +148,7 @@ if (window.__TAURI__ && window.chrome?.runtime) {
   }
 
   // App desktop: cửa sổ overlay tự phát âm khi gửi (extension thì background phát). Không có đường dẫn = đang tắt âm thanh.
-  const playSent = (rel) => { if (rel && window.__TAURI__) try { new Audio(new URL(rel, location.href).href).play().catch(() => {}); } catch (e) { /* bỏ qua */ } };
-  async function show({ character, message, image, seconds, from, reply, fx, pos, sz, scenes, gifIcon, sendIcon, sendSound }) {
+  async function show({ character, message, image, seconds, from, reply, remind, fx, pos, sz, scenes, gifIcon, sendIcon, sendSound }) {
     current?.close(true);
     const place = PLACE[pos] ? pos : "br";
     const top = place === "tr" || place === "tl", left = place === "bl" || place === "tl", center = place === "c";
@@ -265,11 +270,25 @@ if (window.__TAURI__ && window.chrome?.runtime) {
         input.disabled = go.disabled = true;
         chrome.runtime.sendMessage({ cmd: "send", scene: "", text, fx: "bounce" }, (res) => {
           const ok = !!(res && res.ok);
-          if (ok) { playSent(sendSound); input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
+          if (ok) { input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
           else { input.disabled = false; go.disabled = false; input.placeholder = "Chưa gửi được, thử lại"; }
         });
       });
       $(".timer").before(quick);
+
+      // lời nhắc hẹn giờ: một nút để báo lại là đã làm xong
+      if (remind) {
+        const done = Object.assign(document.createElement("button"), { type: "button", className: "done", textContent: "Xong" });
+        done.addEventListener("click", (e) => {
+          e.stopPropagation();
+          done.disabled = true;
+          chrome.runtime.sendMessage({ cmd: "send", scene: "hug", text: `Xong rồi nè: ${message}`.slice(0, 140), fx: "bounce" }, (res) => {
+            if (res && res.ok) { done.textContent = "✓ Đã báo lại"; timerAnim?.pause(); setTimeout(close, 900); }
+            else { done.disabled = false; done.textContent = "Chưa gửi được, thử lại"; }
+          });
+        });
+        quick.before(done);
+      }
 
       // chọn GIF để gửi ngay (lưới ảnh thu gọn, bấm nút GIF để mở)
       if (scenes && scenes.length) {
@@ -292,7 +311,7 @@ if (window.__TAURI__ && window.chrome?.runtime) {
             input.disabled = go.disabled = true;
             chrome.runtime.sendMessage({ cmd: "send", scene: s.id, text: "", fx: "bounce" }, (res) => {
               const ok = !!(res && res.ok);
-              if (ok) { playSent(s.sound || sendSound); input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
+              if (ok) { input.value = "✓ Đã gửi"; quick.classList.add("sent"); timerAnim?.pause(); setTimeout(close, 900); }
               else { gifs.querySelectorAll("button").forEach((x) => { x.disabled = false; }); input.disabled = go.disabled = false; input.placeholder = "Chưa gửi được, thử lại"; }
             });
           });
