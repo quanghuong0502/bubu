@@ -408,7 +408,7 @@ fn open_overlay(app: &AppHandle, payload: Value, seconds: f64) {
             dbg(&app2, &format!("overlay build ERROR: {e}"));
         }
         if let Ok(win) = win {
-            dbg(&app2, "overlay built ok");
+            dbg(&app2, &format!("overlay built ok pos={} sz={} actual={:?} {:?}", payload["pos"], payload["sz"], win.outer_position().ok(), win.outer_size().ok()));
             let _ = win.set_ignore_cursor_events(true); // mặc định chuột đi xuyên qua, không cản thao tác
             if interactive {
                 let a = app2.clone();
