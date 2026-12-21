@@ -291,6 +291,12 @@ fn default_text(app: &AppHandle, scene: &str) -> String {
 
 // ---------- hiện nhân vật (cửa sổ overlay tạo khi cần, hủy sau vài giây) ----------
 fn show(app: &AppHandle, o: Value) {
+    if o["friend"].as_bool().unwrap_or(false) && user_busy() {
+        let mut q = lk(queue());
+        if q.len() >= 5 { q.pop_front(); }
+        q.push_back(o);
+        return;
+    }
     let c = cfg(app);
     let st = state(app);
     let cat = catalog(app);
@@ -358,6 +364,19 @@ type HitRect = Option<(f64, f64, f64, f64, Instant)>;
 fn hit_rect() -> &'static Mutex<HitRect> {
     static R: std::sync::OnceLock<Mutex<HitRect>> = std::sync::OnceLock::new();
     R.get_or_init(|| Mutex::new(None))
+}
+
+// tin bạn bè đang xếp hàng khi người dùng gõ dở trả lời trên overlay hiện tại; busy do overlay báo mỗi 100ms
+fn queue() -> &'static Mutex<std::collections::VecDeque<Value>> {
+    static Q: std::sync::OnceLock<Mutex<std::collections::VecDeque<Value>>> = std::sync::OnceLock::new();
+    Q.get_or_init(|| Mutex::new(std::collections::VecDeque::new()))
+}
+fn busy_at() -> &'static Mutex<Option<Instant>> {
+    static B: std::sync::OnceLock<Mutex<Option<Instant>>> = std::sync::OnceLock::new();
+    B.get_or_init(|| Mutex::new(None))
+}
+fn user_busy() -> bool {
+    lk(busy_at()).map(|t| t.elapsed() < Duration::from_secs(1)).unwrap_or(false)
 }
 
 fn open_overlay(app: &AppHandle, payload: Value, seconds: f64) {
@@ -769,6 +788,13 @@ async fn bg_message(app: AppHandle, msg: Value) -> Value {
                 _ => None,
             };
             *lk(hit_rect()) = rect;
+            *lk(busy_at()) = if msg["busy"].as_bool().unwrap_or(false) { Some(Instant::now()) } else { None };
+            return json!({ "ok": true, "queued": lk(queue()).len() });
+        }
+        "overlay-closed" => {
+            *lk(busy_at()) = None;
+            let next = lk(queue()).pop_front();
+            if let Some(o) = next { show(&app, o); }
         }
         "clear-unread" => set_one(&app, "unread", json!(0)),
         "send" => return net::send(&app, &msg),

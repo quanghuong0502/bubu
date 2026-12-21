@@ -61,6 +61,8 @@ if (window.__TAURI__ && window.chrome?.runtime) {
     .bubble::after{content:"";position:absolute;left:50%;bottom:-7px;width:12px;height:12px;margin-left:-6px;background:var(--bg);
       border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg);border-bottom-right-radius:3px}
     .top .bubble::after{bottom:auto;top:-7px;transform:rotate(-135deg)}
+    .more{display:block;margin-top:6px;font-size:.78em;font-weight:600;color:var(--accent)}
+    .more[hidden]{display:none}
     .from{display:block;margin-bottom:2px;font-size:.86em;font-weight:600;color:var(--accent)}
     .msg{margin:0 0 2px;font-size:1.3em;font-weight:600;line-height:1.35;letter-spacing:-.005em;word-wrap:break-word;overflow-wrap:anywhere}
     .msg .w{display:inline-block;white-space:pre}
@@ -180,7 +182,16 @@ if (window.__TAURI__ && window.chrome?.runtime) {
     else body.append(Object.assign(document.createElement("div"), { className: "miss", textContent: `(thêm ảnh vào characters/${character}/)` }));
 
     let timerAnim = null, closed = false, hitTimer = null;
-    if (reply && window.__TAURI__) hitTimer = setInterval(() => { const q = stage.getBoundingClientRect(); chrome.runtime.sendMessage({ cmd: "overlay-hit", rect: { x: q.left, y: q.top, w: q.width, h: q.height } }); }, 100);
+    let isBusy = () => false;                         // đang gõ dở trả lời: tin mới phải xếp hàng, không được thay thế
+    const more = Object.assign(document.createElement("span"), { className: "more", hidden: true });
+    bubble.append(more);
+    if (reply && window.__TAURI__) hitTimer = setInterval(() => {
+      const q = stage.getBoundingClientRect();
+      chrome.runtime.sendMessage({ cmd: "overlay-hit", rect: { x: q.left, y: q.top, w: q.width, h: q.height }, busy: isBusy() }, (res) => {
+        const n = (res && res.queued) | 0;
+        more.hidden = !n; more.textContent = n ? `+${n} tin mới` : "";
+      });
+    }, 100);
     const anims = [];
     const run = (el, frames, opts) => { const a = el.animate(frames, { fill: "both", ...opts }); anims.push(a); return a; };
 
@@ -189,6 +200,7 @@ if (window.__TAURI__ && window.chrome?.runtime) {
       if (closed) return;
       closed = true;
       clearInterval(hitTimer);
+      if (reply && window.__TAURI__) chrome.runtime.sendMessage({ cmd: "overlay-closed" });   // Rust hiện tin đang xếp hàng
       window.removeEventListener("keydown", onKey, true);
       if (current?.host === host) current = null;
       if (immediate === true) { host.remove(); return; }
@@ -243,6 +255,7 @@ if (window.__TAURI__ && window.chrome?.runtime) {
       animateIcon(quick.querySelector(".go"), goImg);
       const input = quick.querySelector("input"), go = quick.querySelector(".go");
       input.addEventListener("input", () => { go.disabled = !input.value.trim(); });
+      isBusy = () => !quick.classList.contains("sent") && (document.activeElement === input || !!input.value.trim());
       // phím gõ không được lọt ra trang web phía sau (phím tắt của trang)
       for (const t of ["keydown", "keyup", "keypress"]) input.addEventListener(t, (e) => { if (e.key !== "Escape") e.stopPropagation(); });
       quick.addEventListener("submit", (e) => {
@@ -359,7 +372,10 @@ if (window.__TAURI__ && window.chrome?.runtime) {
       { duration: Math.max(3, seconds || 8) * 1000, delay: arrive, easing: "linear", fill: "both" });
     timerAnim.finished.then(() => close()).catch(() => {});
     stage.addEventListener("pointerenter", () => timerAnim.pause());
-    stage.addEventListener("pointerleave", () => { if (!closed && !dragging) timerAnim.play(); });
+    stage.addEventListener("pointerleave", () => { if (!closed && !dragging && !isBusy()) timerAnim.play(); });
+    // đang gõ thì dừng đồng hồ; gõ xong/bỏ trống thì chạy tiếp
+    stage.addEventListener("input", () => { if (isBusy()) timerAnim.pause(); });
+    stage.addEventListener("focusout", () => setTimeout(() => { if (!closed && !dragging && !isBusy() && !stage.matches(":hover")) timerAnim.play(); }, 0));
     stage.addEventListener("focusin", () => timerAnim.pause());
   }
 
