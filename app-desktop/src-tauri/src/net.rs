@@ -14,6 +14,9 @@ const PING_EVERY: Duration = Duration::from_secs(20);
 const DEAD_AFTER: Duration = Duration::from_secs(45); // quá lâu không nhận được gì (kể cả pong) -> coi là chết, nối lại
 const WAKE_GAP: Duration = Duration::from_secs(10); // đồng hồ nhảy quá mức này giữa hai vòng lặp -> máy vừa thức dậy
 const MAX_CHAT: usize = 30;
+const MAX_REMINDERS: usize = 50;
+const DAY_MS: i64 = 24 * 3600 * 1000;
+const MAX_AHEAD: i64 = 8 * DAY_MS; // chỉ hẹn trước tối đa 8 ngày
 
 #[derive(Default)]
 pub struct NetState {
@@ -234,6 +237,8 @@ struct Msg {
     sz: String,
     snd: String,
     ts: i64,
+    at: i64, // giờ hẹn (ms), 0 = tin thường
+    rid: String,
 }
 
 fn pick<'a>(v: &'a Value, allowed: &[&str]) -> String {
@@ -258,13 +263,17 @@ fn clean(d: &Value) -> Option<Msg> {
     if scene.is_empty() && text.is_empty() {
         return None;
     }
+    let rid = d["rid"].as_str().filter(|r| valid_id(r, 8, 24, &[])).unwrap_or("").to_string();
+    let at = d["at"].as_i64().filter(|a| !rid.is_empty() && *a > 0 && *a < now_ms() + MAX_AHEAD).unwrap_or(0);
     Some(Msg {
+        at,
+        rid,
         scene,
         text,
         from: d["from"].as_str().unwrap_or("").chars().take(20).collect(),
         fx: pick(&d["fx"], &["up", "run", "bounce", "wiggle", "random"]),
         pos: pick(&d["pos"], &["br", "bl", "tr", "tl", "c"]),
-        sz: pick(&d["sz"], &["s", "m", "l"]),
+        sz: pick(&d["sz"], &["s", "m", "l", "xl"]),
         snd: snd_name(&d["snd"]),
         ts: d["ts"].as_i64().unwrap_or_else(now_ms),
     })
@@ -273,7 +282,13 @@ fn clean(d: &Value) -> Option<Msg> {
 fn add_chat(app: &AppHandle, me: bool, m: &Msg) {
     let _g = lk(&RMW);
     let mut chat = get(app, "chat").and_then(|v| v.as_array().cloned()).unwrap_or_default();
-    chat.push(json!({ "me": me, "from": m.from, "text": m.text, "scene": m.scene, "ts": m.ts }));
+    let mut entry = json!({ "me": me, "from": m.from, "text": m.text, "scene": m.scene, "ts": m.ts });
+    if m.at > 0 {
+        chat.retain(|c| c["rid"].as_str() != Some(m.rid.as_str())); // lời nhắc hẹn giờ chỉ có một dòng
+        entry["at"] = json!(m.at);
+        entry["rid"] = json!(m.rid);
+    }
+    chat.push(entry);
     chat.sort_by_key(|c| c["ts"].as_i64().unwrap_or(0));
     let skip = chat.len().saturating_sub(MAX_CHAT);
     set_one(app, "chat", Value::Array(chat.into_iter().skip(skip).collect()));
@@ -292,27 +307,133 @@ fn show_friend(app: &AppHandle, m: &Msg) {
     show(app, json!({ "scene": m.scene, "text": m.text, "from": m.from, "fx": m.fx, "pos": m.pos, "sz": m.sz, "snd": m.snd, "friend": true }));
 }
 
+// ---------- lời nhắc bạn bè hẹn giờ ----------
+// Máy này giữ lời nhắc trong store "freminds" và tự hiện đúng giờ, không cần người gửi còn online.
+fn reminders(app: &AppHandle) -> Vec<Value> {
+    get(app, "freminds").and_then(|v| v.as_array().cloned()).unwrap_or_default()
+}
+
+fn keep_reminder(app: &AppHandle, m: &Msg) {
+    let _g = lk(&RMW);
+    let mut list = reminders(app);
+    if list.iter().any(|x| x["rid"].as_str() == Some(m.rid.as_str())) {
+        return;
+    }
+    list.push(json!({ "rid": m.rid, "at": m.at, "scene": m.scene, "text": m.text, "from": m.from, "fx": m.fx, "pos": m.pos, "sz": m.sz, "snd": m.snd }));
+    list.sort_by_key(|x| x["at"].as_i64().unwrap_or(0));
+    list.truncate(MAX_REMINDERS);
+    set_one(app, "freminds", Value::Array(list));
+}
+
+// gọi mỗi phút: hiện lời nhắc đến giờ (nhiều lời nhắc cùng giờ thì mỗi phút một cái)
+pub fn run_reminders(app: &AppHandle) {
+    let due = {
+        let _g = lk(&RMW);
+        let mut list = reminders(app);
+        if !list.first().map(|x| x["at"].as_i64().unwrap_or(0) <= now_ms()).unwrap_or(false) {
+            return;
+        }
+        let first = list.remove(0);
+        set_one(app, "freminds", Value::Array(list)); // bỏ ra trước để không nhắc trùng
+        first
+    };
+    let at = due["at"].as_i64().unwrap_or(0);
+    // đến giờ tin mới xuất hiện trong khung chat của người nhận ("due" không có "ts" nên lấy giờ hiện tại)
+    if let Some(m) = clean(&due) {
+        add_chat(app, false, &m);
+    }
+    bump_unread(app, 1);
+    // không làm phiền, hoặc mở máy trễ quá 24 giờ: chỉ báo ở mục Nhắn tin
+    if cfg(app)["dnd"].as_bool().unwrap_or(false) || now_ms() - at > DAY_MS {
+        return;
+    }
+    let from = due["from"].as_str().filter(|f| !f.is_empty()).unwrap_or("Bạn bè");
+    let hm = chrono::DateTime::from_timestamp_millis(at).map(|t| t.with_timezone(&Local).format("%H:%M").to_string()).unwrap_or_default();
+    let mut o = due.clone();
+    o["from"] = json!(format!("{from} · hẹn {hm}"));
+    o["friend"] = json!(true);
+    o["remind"] = json!(true);
+    show(app, o);
+}
+
+fn mark_cancelled(app: &AppHandle, rid: &str) {
+    let _g = lk(&RMW);
+    let list: Vec<Value> = reminders(app).into_iter().filter(|x| x["rid"].as_str() != Some(rid)).collect();
+    set_one(app, "freminds", Value::Array(list));
+    let mut chat = get(app, "chat").and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    for c in chat.iter_mut().filter(|c| c["rid"].as_str() == Some(rid)) {
+        c["cancelled"] = json!(true);
+    }
+    set_one(app, "chat", Value::Array(chat));
+}
+
+pub fn cancel_reminder(app: &AppHandle, rid: &str) -> Value {
+    if !valid_id(rid, 8, 24, &[]) {
+        return json!({ "ok": false });
+    }
+    let core = app.state::<Core>();
+    // lời nhắc đang giữ ở máy này thì gỡ được cả khi offline
+    let mine = reminders(app).iter().any(|x| x["rid"].as_str() == Some(rid));
+    let sent = core.net.up.load(Ordering::SeqCst)
+        && lk(&core.net.tx).as_ref().map(|t| t.send(json!({ "t": "cancel", "rid": rid }).to_string()).is_ok()).unwrap_or(false);
+    if !sent && !mine {
+        return json!({ "ok": false });
+    }
+    mark_cancelled(app, rid);
+    json!({ "ok": true })
+}
+
+fn on_cancel(app: &AppHandle, d: &Value) {
+    if let Some(rid) = d["rid"].as_str().filter(|r| valid_id(r, 8, 24, &[])) {
+        mark_cancelled(app, rid);
+    }
+}
+
 pub fn on_message(app: &AppHandle, data: &str) {
     let Ok(d) = serde_json::from_str::<Value>(data) else { return }; // "pong"…
     match d["t"].as_str().unwrap_or("") {
-        "presence" => net_set(app, "on", Some(d["n"].as_u64().unwrap_or(0))),
+        "presence" => {
+            net_set(app, "on", Some(d["n"].as_u64().unwrap_or(0)));
+            // phiên bản máy chủ: từ 2 trở lên mới có lời nhắc hẹn giờ
+            let _g = lk(&RMW);
+            if let Some(mut n) = get(app, "net").filter(|v| v.is_object()) {
+                n["v"] = json!(d["v"].as_u64().unwrap_or(1));
+                set_one(app, "net", n);
+            }
+        }
+        "cancel" => on_cancel(app, &d),
         "history" => {
             // tin nhận lúc offline: đưa hết vào chat, chỉ hiện nhân vật cho tin mới nhất
             let all: Vec<Msg> = d["msgs"].as_array().map(|a| a.iter().filter_map(clean).collect()).unwrap_or_default();
             let skip = all.len().saturating_sub(20);
             let list: Vec<&Msg> = all.iter().skip(skip).collect();
-            let Some(last) = list.last() else { return };
             for m in &list {
-                add_chat(app, false, m);
+                if m.at > 0 {
+                    keep_reminder(app, m); // giữ ẩn; bộ lập lịch sẽ hiện trong vòng một phút nếu đã đến giờ
+                } else {
+                    add_chat(app, false, m);
+                }
             }
-            bump_unread(app, list.len() as i64);
-            show_friend(app, last);
+            for c in d["msgs"].as_array().into_iter().flatten().filter(|c| c["t"] == "cancel") {
+                on_cancel(app, c);
+            }
+            let plain = list.iter().filter(|m| m.at == 0).count();
+            if plain > 0 {
+                bump_unread(app, plain as i64);
+            }
+            if let Some(last) = list.iter().rev().find(|m| m.at == 0) {
+                show_friend(app, last);
+            }
         }
         "signal" => {
             let Some(m) = clean(&d) else { return };
-            add_chat(app, false, &m);
-            bump_unread(app, 1);
-            show_friend(app, &m);
+            if m.at > 0 {
+                keep_reminder(app, &m); // hẹn giờ: giữ ẩn, đến giờ mới hiện (cả trong chat)
+            } else {
+                add_chat(app, false, &m);
+                bump_unread(app, 1);
+                show_friend(app, &m);
+            }
         }
         _ => {}
     }
@@ -332,17 +453,33 @@ pub fn send(app: &AppHandle, msg: &Value) -> Value {
         return json!({ "ok": false });
     }
     let nick = c["nick"].as_str().unwrap_or("");
-    let payload = json!({
+    let (mut at, mut rid) = (0i64, String::new());
+    if !msg["at"].is_null() {
+        at = msg["at"].as_i64().unwrap_or(0);
+        if at <= now_ms() || at >= now_ms() + MAX_AHEAD {
+            return json!({ "ok": false, "err": "time" });
+        }
+        if get(app, "net").and_then(|n| n["v"].as_u64()).unwrap_or(1) < 2 {
+            return json!({ "ok": false, "err": "server" });
+        }
+        const ABC: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+        rid = (0..20).map(|_| ABC[rnd(app, ABC.len())] as char).collect();
+    }
+    let mut payload = json!({
         "t": "signal", "scene": scene, "text": text, "from": nick,
         "fx": pick(&msg["fx"], &["up", "run", "bounce", "wiggle", "random"]),
         "pos": pick(&msg["pos"], &["br", "bl", "tr", "tl", "c"]),
-        "sz": pick(&msg["sz"], &["s", "m", "l"]),
+        "sz": pick(&msg["sz"], &["s", "m", "l", "xl"]),
         "snd": snd_name(&msg["snd"]),
     });
+    if at > 0 {
+        payload["at"] = json!(at);
+        payload["rid"] = json!(rid);
+    }
     let sent = lk(&core.net.tx).as_ref().map(|t| t.send(payload.to_string()).is_ok()).unwrap_or(false);
     if !sent {
         return json!({ "ok": false });
     }
-    add_chat(app, true, &Msg { scene, text, from: nick.chars().take(20).collect(), fx: String::new(), pos: String::new(), sz: String::new(), snd: String::new(), ts: now_ms() });
+    add_chat(app, true, &Msg { scene, text, from: nick.chars().take(20).collect(), fx: String::new(), pos: String::new(), sz: String::new(), snd: String::new(), ts: now_ms(), at, rid });
     json!({ "ok": true })
 }

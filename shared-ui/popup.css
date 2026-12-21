@@ -103,7 +103,7 @@ h1,h2{margin:0}
 
 /* ---------- trạng thái ---------- */
 .status{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 16px;padding:16px 18px;background:var(--accent-soft);border-color:transparent}
-.status-text{display:flex;flex-direction:column}
+.status-text{display:flex;flex-direction:column;gap:4px}
 .status-label{font-size:var(--fs-small);color:var(--muted)}
 .status-value{font-size:28px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
 .status.paused .status-value{color:var(--muted);font-size:20px}
@@ -224,10 +224,11 @@ h1,h2{margin:0}
 .opts-grid label{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-small);color:var(--muted)}
 
 /* ---------- lịch nhắc & thư viện ---------- */
-.page-desc{margin:-8px 0 4px;color:var(--muted);max-width:60ch}
+.page-desc{margin:-8px 0 var(--gap);color:var(--muted);max-width:60ch}
 .group-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 8px}
 .group-head .group-title{margin:0}
 .seg.multi button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.seg.multi{gap:6px}
 .icon-btn{width:var(--ctl-h);height:var(--ctl-h);flex:none;display:inline-grid;place-items:center;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--muted)}
 .icon-btn:hover{background:var(--hover);color:var(--err)}
 .icon-btn:active{background:var(--press)}
@@ -525,3 +526,30 @@ input[type=time]::-webkit-calendar-picker-indicator{opacity:.6}
 @keyframes prog-ind{0%{left:-40%}100%{left:100%}}
 @media (prefers-reduced-motion:reduce){.prog i{transition:none}.prog.ind i{animation:none;left:31%}}
 @media (forced-colors:active){.prog{border:1px solid CanvasText;background:Canvas}.prog i{background:Highlight;forced-color-adjust:none}}
+
+/* nút chứa ảnh nhân vật: không thêm nền/hover nào phía sau GIF */
+.icon-btn:has(img.ic),.icon-btn:has(img.ic):hover,.icon-btn:has(img.ic):disabled,.icon-btn.tool:has(img.ic)[aria-expanded=true]{background:transparent}
+
+/* ---------- hộp thoại (cập nhật) ---------- */
+.dlg{width:min(360px,calc(100vw - 32px));padding:20px;border:1px solid var(--line-strong);border-radius:var(--r-card);background:var(--card);color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.12);font:inherit;font-size:var(--fs)}
+.dlg::backdrop{background:rgba(0,0,0,.28)}
+.dlg h2{margin:0 0 8px;font-size:var(--fs-group);font-weight:600}
+.dlg p{margin:0 0 16px;color:var(--muted);user-select:text;-webkit-user-select:text}
+.dlg-act{display:flex;justify-content:flex-end;gap:8px}
+@media (prefers-reduced-motion:no-preference){.dlg[open]{animation:dlgIn var(--dur) var(--ease)}}
+@keyframes dlgIn{from{opacity:0;transform:translateY(8px)}}
+@media (forced-colors:active){.dlg{border-color:CanvasText}}
+.dlg:focus{outline:none}
+.dlg-notes{margin:-4px 0 16px;padding:0 0 0 18px;max-height:140px;overflow-y:auto;color:var(--ink);user-select:text;-webkit-user-select:text}
+.dlg-notes li{margin:2px 0}
+.dlg-notes[hidden]{display:none}
+
+/* ---------- hẹn giờ nhắc (tab Nhắn tin) ---------- */
+#atChip img{width:30px;height:30px}
+.at-time{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-small);color:var(--muted)}
+.at-time .tf{display:flex;width:100%;padding:0 10px;color:var(--ink);font-size:var(--fs)}
+.at-time .tf-btn{margin-left:auto}
+#atPop .note{margin:0}
+.msg-at{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--muted);font-size:var(--fs-small);font-variant-numeric:tabular-nums}
+.msg.me .msg-at{justify-content:flex-end}
+#atBtn img.ic{border-radius:0}   /* hình nằm ngang: bo tròn sẽ cắt mất góc chăn, trông nhỏ hơn hai nút bên cạnh */

@@ -58,7 +58,8 @@ async function stop() {
 chrome.alarms.onAlarm.addListener(async (al) => {
   if (al.name === "tick") { await show(); await start(); }
   else if (al.name === "net-check") { if (!ws) connect(); }
-  else if (al.name === "sched") runSchedule();
+  else if (al.name === "sched") { runSchedule(); runFriendReminders(); }
+  else if (al.name === "fremind") runFriendReminders();
 });
 
 // ---------- lịch nhắc cố định ----------
@@ -115,7 +116,7 @@ async function show(opts = {}) {
   // tin bạn bè không chỉ định kiểu -> "up"; nhắc tự động hoặc "random" -> ngẫu nhiên
   const fx = FX.includes(opts.fx) ? opts.fx
     : (opts.fx === "random" || !opts.friend) ? FX[Math.floor(Math.random() * FX.length)] : "up";
-  const POSS = ["br", "bl", "tr", "tl", "c"], SZS = ["s", "m", "l"];
+  const POSS = ["br", "bl", "tr", "tl", "c"], SZS = ["s", "m", "l", "xl"];
   // ưu tiên lựa chọn của người gửi (nếu có), nếu không thì dùng cài đặt của máy này
   const pos = POSS.includes(opts.pos) ? opts.pos : POSS.includes(cfg.pos) ? cfg.pos : "br";
   const sz = SZS.includes(opts.sz) ? opts.sz : SZS.includes(cfg.size) ? cfg.size : "m";
@@ -126,11 +127,12 @@ async function show(opts = {}) {
     image,
     from: opts.from || "",
     fx, pos, sz,
+    remind: !!opts.remind,              // lời nhắc bạn bè hẹn giờ: có thêm nút "Xong"
     reply: !!opts.friend,               // hiện nút phản hồi nhanh khi tin đến từ bạn bè
     gifIcon: chrome.runtime.getURL("characters/Bubu/icons/dance.png"),   // icon nút GIF trong bong bóng
     sendIcon: chrome.runtime.getURL("characters/Bubu/icons/happy.png"),  // icon nút gửi trong bong bóng
     scenes: opts.friend ? cat.scenes.filter((s) => !s.hidden).map((s) => ({ id: s.id, label: s.label, thumb: s.thumb })) : undefined,   // lưới GIF để người nhận chọn gửi lại
-    seconds: Math.max(3, +cfg.show_secs || 5, opts.friend ? 8 : 0, opts.text ? Math.min(20, 4 + Math.ceil(opts.text.length / 12)) : 0),
+    seconds: Math.max(3, +cfg.show_secs || 5, opts.friend ? 8 : 0, opts.remind ? 20 : 0, opts.text ? Math.min(20, 4 + Math.ceil(opts.text.length / 12)) : 0),
   };
 
   const shown = await deliver(payload);
@@ -190,7 +192,7 @@ async function buildMenu() {
   mk({ id: "random", type: "checkbox", title: "Ngẫu nhiên", checked: !!cfg.random });
   mk({ id: "sound", type: "checkbox", title: "Âm thanh", checked: !!cfg.sound });
   mk({ id: "sched", type: "checkbox", title: "Nhắc theo lịch", checked: cfg.sched_on !== false });
-  mk({ id: "toggle", title: st.running ? "Tắt nhắc định kỳ" : "Bật nhắc định kỳ" });
+  mk({ id: "toggle", title: st.running ? "Tắt tự xuất hiện" : "Bật tự xuất hiện" });
   mk({ id: "settings", title: "Cài đặt" });
 }
 chrome.contextMenus.onClicked.addListener(async (info) => {
@@ -234,21 +236,22 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
       const scene = typeof msg.scene === "string" ? msg.scene : "";
       const fx = ["up", "run", "bounce", "wiggle", "random"].includes(msg.fx) ? msg.fx : "";
       const pos = ["br", "bl", "tr", "tl", "c"].includes(msg.pos) ? msg.pos : "";
-      const sz = ["s", "m", "l"].includes(msg.sz) ? msg.sz : "";
+      const sz = ["s", "m", "l", "xl"].includes(msg.sz) ? msg.sz : "";
       let text = typeof msg.text === "string" ? msg.text.trim().slice(0, 140) : "";
       if (!text && /^[a-z0-9_-]{1,32}$/i.test(scene)) text = (await defaultTextFor(scene)).slice(0, 140);
       const valid = (!scene || /^[a-z0-9_-]{1,32}$/i.test(scene)) && (scene || text);
       if (!(ws && ws.readyState === 1 && valid)) return reply({ ok: false });
+      const timed = msg.at != null;              // lời nhắc hẹn giờ
+      if (timed && !(Number.isInteger(msg.at) && msg.at > Date.now() && msg.at < Date.now() + MAX_AHEAD)) return reply({ ok: false, err: "time" });
+      if (timed && !(((await chrome.storage.local.get("net")).net || {}).v >= 2)) return reply({ ok: false, err: "server" });
+      const when = timed ? { at: msg.at, rid: randomId() } : {};
       const cat0 = await LIB.catalog();
       const snd = typeof msg.snd === "string" && cat0.sounds.some((x) => x.file === msg.snd) ? msg.snd : "";   // âm chọn riêng khi gửi ("" = theo GIF)
-      ws.send(JSON.stringify({ t: "signal", scene, text, from: cfg.nick || "", fx, pos, sz, snd }));
-      await addChat({ me: true, from: cfg.nick || "", text, scene });
-      if (cfg.sound) {                              // tin gửi đi: phát âm của GIF đi kèm (không có GIF -> âm mặc định)
-        const rel = (snd ? LIB.soundPath(snd) : null) || (cat0.scenes.find((x) => x.id === scene.toLowerCase()) || {}).sound || cat0.defaultSound;
-        if (rel) playSound(chrome.runtime.getURL(rel));
-      }
+      ws.send(JSON.stringify({ t: "signal", scene, text, from: cfg.nick || "", fx, pos, sz, snd, ...when }));
+      await addChat({ me: true, from: cfg.nick || "", text, scene, ...when });
       return reply({ ok: true });
     }
+    else if (msg.cmd === "remind-cancel") return reply(await cancelReminder(String(msg.rid || "")));
     else if (msg.cmd === "preview") {            // xem thử một GIF trên trang web đang mở
       await show({ scene: msg.scene, fx: "up" });
       return reply({ ok: true });
@@ -266,7 +269,7 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
 });
 chrome.storage.onChanged.addListener(refreshMenu);
 
-// Mặc định TẮT nhắc định kỳ (chỉ nhắc theo giờ cố định); nếu người dùng đã bật thì khôi phục
+// Mặc định TẮT tự xuất hiện (chỉ nhắc theo giờ cố định); nếu người dùng đã bật thì khôi phục
 const resume = async () => { if ((await getState()).running) await start(); connect(); };
 chrome.runtime.onInstalled.addListener(resume);
 chrome.runtime.onStartup.addListener(resume);
@@ -275,6 +278,7 @@ refreshMenu();   // dohvat menija i kad se service worker probudi
 
 // ---------- veza s prijateljem (WebSocket -> relay server) ----------
 let ws = null, pingTimer = null, retry = 0;
+const RID_RE = /^[a-z0-9]{8,24}$/, MAX_AHEAD = 8 * 24 * 3600 * 1000, MAX_REMINDERS = 50;
 
 // Các lần đọc-rồi-ghi storage phải xếp hàng, nếu không chúng đè lên nhau
 // (vd. "status: on" bị "online: 2" ghi đè về trạng thái cũ).
@@ -292,12 +296,15 @@ function closeWs() {
   clearInterval(pingTimer);
   if (ws) { const old = ws; ws = null; try { old.close(); } catch (e) {} }
 }
+function randomId() {
+  const abc = "abcdefghijklmnopqrstuvwxyz0123456789";
+  return [...crypto.getRandomValues(new Uint8Array(20))].map((x) => abc[x % abc.length]).join("");
+}
 // mã định danh máy (ngẫu nhiên, tạo một lần): để server biết tin nào máy này đã nhận
 async function getCid() {
   const { cid } = await chrome.storage.local.get("cid");
   if (cid) return cid;
-  const abc = "abcdefghijklmnopqrstuvwxyz0123456789";
-  const n = [...crypto.getRandomValues(new Uint8Array(20))].map((x) => abc[x % abc.length]).join("");
+  const n = randomId();
   await chrome.storage.local.set({ cid: n });
   return n;
 }
@@ -335,7 +342,8 @@ async function connect() {
   sock.onerror = () => {};
 }
 const addChat = (entry) => serial(async () => {
-  const { chat = [] } = await chrome.storage.local.get("chat");
+  let { chat = [] } = await chrome.storage.local.get("chat");
+  if (entry.rid) chat = chat.filter((c) => c.rid !== entry.rid);     // lời nhắc hẹn giờ chỉ có một dòng
   chat.push({ ...entry, ts: entry.ts || Date.now() });
   chat.sort((a, b) => a.ts - b.ts);
   await chrome.storage.local.set({ chat: chat.slice(-30) });
@@ -349,9 +357,56 @@ function cleanMsg(d) {
   return { scene, text, from: typeof d.from === "string" ? d.from.slice(0, 20) : "",
            fx: ["up", "run", "bounce", "wiggle", "random"].includes(d.fx) ? d.fx : "",
            pos: ["br", "bl", "tr", "tl", "c"].includes(d.pos) ? d.pos : "",
-           sz: ["s", "m", "l"].includes(d.sz) ? d.sz : "",
+           sz: ["s", "m", "l", "xl"].includes(d.sz) ? d.sz : "",
            snd: typeof d.snd === "string" && d.snd.length <= 80 && !/[\/\\]/.test(d.snd) ? d.snd : "",
-           ts: Number.isFinite(d.ts) ? d.ts : Date.now() };
+           ts: Number.isFinite(d.ts) ? d.ts : Date.now(),
+           ...(Number.isInteger(d.at) && d.at > 0 && d.at < Date.now() + MAX_AHEAD && RID_RE.test(d.rid) ? { at: d.at, rid: d.rid } : {}) };
+}
+
+// ---------- lời nhắc bạn bè hẹn giờ ----------
+// Máy này giữ lời nhắc trong storage "freminds" và tự hiện đúng giờ, không cần người gửi còn online.
+const keepReminder = (m) => serial(async () => {
+  const { freminds = [] } = await chrome.storage.local.get("freminds");
+  if (freminds.some((x) => x.rid === m.rid)) return;
+  freminds.push(m);
+  freminds.sort((a, b) => a.at - b.at);
+  await chrome.storage.local.set({ freminds: freminds.slice(0, MAX_REMINDERS) });
+});
+async function runFriendReminders() {
+  const { due, next } = await serial(async () => {
+    const { freminds = [] } = await chrome.storage.local.get("freminds");
+    const now = Date.now(), due = freminds[0] && freminds[0].at <= now ? freminds[0] : null;
+    if (due) await chrome.storage.local.set({ freminds: freminds.slice(1) });   // bỏ ra trước để không nhắc trùng
+    const rest = due ? freminds.slice(1) : freminds;
+    return { due, next: rest[0] ? Math.max(rest[0].at, now + 30000) : 0 };      // nhiều lời nhắc cùng giờ: hiện lần lượt
+  });
+  if (next) await chrome.alarms.create("fremind", { when: next });
+  else await chrome.alarms.clear("fremind");
+  if (!due) return;
+  // đến giờ tin mới xuất hiện trong khung chat của người nhận
+  await addChat({ me: false, from: due.from, text: due.text, scene: due.scene, at: due.at, rid: due.rid });
+  await bumpUnread(1);
+  // không làm phiền, hoặc mở máy trễ quá 24 giờ: chỉ báo ở mục Nhắn tin
+  if ((await getCfg()).dnd || Date.now() - due.at > 24 * 3600 * 1000) return;
+  const t = new Date(due.at), pad = (n) => String(n).padStart(2, "0");
+  await show({ ...due, from: `${due.from || "Bạn bè"} · hẹn ${pad(t.getHours())}:${pad(t.getMinutes())}`, friend: true, remind: true });
+}
+const markCancelled = (rid) => serial(async () => {
+  const { freminds = [], chat = [] } = await chrome.storage.local.get(["freminds", "chat"]);
+  await chrome.storage.local.set({
+    freminds: freminds.filter((x) => x.rid !== rid),
+    chat: chat.map((c) => (c.rid === rid ? { ...c, cancelled: true } : c)),
+  });
+});
+async function cancelReminder(rid) {
+  if (!RID_RE.test(rid)) return { ok: false };
+  const { freminds = [] } = await chrome.storage.local.get("freminds");
+  const mine = freminds.some((x) => x.rid === rid);        // lời nhắc đang giữ ở máy này thì gỡ được cả khi offline
+  const up = ws && ws.readyState === 1;
+  if (!up && !mine) return { ok: false };
+  if (up) ws.send(JSON.stringify({ t: "cancel", rid }));
+  await markCancelled(rid);
+  return { ok: true };
 }
 async function bumpUnread(k) {
   const n = await serial(async () => {
@@ -365,15 +420,24 @@ async function bumpUnread(k) {
 async function onNet(data) {
   let d;
   try { d = JSON.parse(data); } catch (e) { return; }      // "pong" i sl.
-  if (d.t === "presence") netSet({ online: +d.n || 0 });
+  if (d.t === "presence") netSet({ online: +d.n || 0, v: +d.v || 1 });
+  else if (d.t === "cancel" && RID_RE.test(d.rid)) await markCancelled(d.rid);
   else if (d.t === "history" && Array.isArray(d.msgs)) {
     // tin nhận lúc offline: đưa hết vào chat, chỉ hiện nhân vật cho tin mới nhất
     const list = d.msgs.map(cleanMsg).filter(Boolean).slice(-20);
-    if (!list.length) return;
-    for (const m of list) await addChat({ me: false, from: m.from, text: m.text, scene: m.scene, ts: m.ts });
-    await bumpUnread(list.length);
+    if (!list.length) {
+      for (const c of d.msgs) if (c && c.t === "cancel" && RID_RE.test(c.rid)) await markCancelled(c.rid);
+      return;
+    }
+    const plain = list.filter((m) => !m.at);
+    for (const m of plain) await addChat({ me: false, from: m.from, text: m.text, scene: m.scene, ts: m.ts });
+    for (const m of list) if (m.at) await keepReminder(m);      // hẹn giờ: giữ ẩn, đến giờ mới hiện
+    for (const c of d.msgs) if (c && c.t === "cancel" && RID_RE.test(c.rid)) await markCancelled(c.rid);
+    runFriendReminders();
+    if (!plain.length) return;
+    await bumpUnread(plain.length);
     if ((await getCfg()).dnd) return;
-    const last = list[list.length - 1];
+    const last = plain[plain.length - 1];
     show({ scene: last.scene, text: last.text, from: last.from, fx: last.fx, pos: last.pos, sz: last.sz, snd: last.snd, friend: true });
   }
   else if (d.t === "signal") await receiveSignal(d);
@@ -383,6 +447,7 @@ async function onNet(data) {
 async function receiveSignal(d) {
   const m = cleanMsg(d);
   if (!m) return;
+  if (m.at) { await keepReminder(m); return runFriendReminders(); }   // hẹn giờ: giữ ẩn, đến giờ mới hiện (cả trong chat)
   await addChat({ me: false, from: m.from, text: m.text, scene: m.scene });
   await bumpUnread(1);
   if ((await getCfg()).dnd) return;               // vẫn lưu tin, chỉ không hiện lên màn hình
@@ -391,5 +456,6 @@ async function receiveSignal(d) {
 const SIM_TEXTS = ["Nhớ bạn quá!", "Nhớ uống nước nha 💧", "Hôm nay bạn ổn không?", "Đi ngủ sớm đi nhé 🌙", "Cố lên, bạn làm được mà!"];
 chrome.alarms.create("sched", { periodInMinutes: 1 });       // kiểm tra lịch nhắc cố định mỗi phút
 runSchedule();
+runFriendReminders();
 chrome.alarms.create("net-check", { periodInMinutes: 1 });   // budi service worker i vraća vezu
 connect();

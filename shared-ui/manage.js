@@ -299,6 +299,7 @@
     }, 0));
   }
 
+  window.timeField = timeField;   // dùng chung cho bảng hẹn giờ ở tab Nhắn tin
   window.scenePicker = { open: openPicker, close: closePop };   // dùng chung cho tab Nhắn tin
   let bound = false;
   document.addEventListener("catalog", () => {
