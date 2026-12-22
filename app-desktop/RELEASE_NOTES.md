@@ -1,5 +1,4 @@
-- Tự kiểm tra bản mới khi mở app.
-- Đổi tên tab "Hiển thị" và mục "Tự xuất hiện".
-- Sửa viền và nền thừa quanh ảnh GIF.
-- Chỉnh khoảng cách một số chỗ trong giao diện.
-- Bạn bè hẹn giờ gửi lời nhắc, bấm "Xong" khi đã làm.
+- Tin nhắn bạn bè mới không còn chen ngang khi bạn đang gõ trả lời.
+- Tin đến lúc bạn đang gõ được xếp hàng, hiện dòng "+N tin mới".
+- Khung trả lời tạm dừng đếm ngược khi bạn đang gõ dở.
+- Cập nhật app hiện dung lượng đã tải và báo rõ khi lỗi mạng.
